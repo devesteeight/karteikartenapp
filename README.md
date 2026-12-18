@@ -2,6 +2,10 @@
 
 Lern-App für Karteikarten aus Markdown-Zusammenfassungen. Läuft im Browser auf Laptop, Tablet und Handy und lässt sich wie eine App installieren (PWA).
 
+## Aufbau
+
+**Fach → Zusammenfassung → Kapitel → Unterkapitel → Fragen.** Jede Zusammenfassung ist eine eigene Markdown-Datei; eine Nummer am Namensanfang (01, 02 …) bestimmt die Reihenfolge.
+
 ## Format
 
 ```markdown
@@ -24,7 +28,8 @@ Was ist X? :: Schnellkarte in einer Zeile
 - Spaced Repetition: Gewusste Karten kommen nach 1, 3, 7, 16, 35, 90 Tagen wieder
 - Nicht gewusste Karten werden in derselben Runde wiederholt, bis sie sitzen
 - Filter „Was lernen?“: Nicht grün (rot, gelb, neu) · Nur rot · Fällig · Alle
-- Gezielt lernen: ▶ an jedem Kapitel oder an einer einzelnen Frage, oder Kapitel/Fragen per Häkchen auswählen
+- Gezielt lernen: ▶ an jeder Zusammenfassung und jedem Kapitel; Tipp auf eine Frage lernt genau diese
+- „Auswählen“: beliebige Kapitel und Fragen ankreuzen und gemeinsam lernen
 
 ## Lokal starten
 

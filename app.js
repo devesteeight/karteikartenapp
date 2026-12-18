@@ -1,4 +1,4 @@
-const APP_VERSION = '4';
+const APP_VERSION = '5';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -53,14 +53,27 @@ function statsHtml(s) {
   return `<span class="stat ${done ? 'done' : ''}" title="gewusst / gesamt">${s.knew} / ${s.total}</span>${barHtml(s)}`;
 }
 
-function nodeAt(root, key) {
-  if (!key) return root;
-  let n = root;
-  for (const i of key.split('.')) { n = n.children[+i]; if (!n) return null; }
-  return n;
+// Baum eines Fachs: oberste Ebene = Zusammenfassungen, darunter deren Kapitel
+function subjectTree(subject) {
+  const root = { title: subject.name, children: [], cards: [] };
+  for (const d of Store.decksOf(subject.id)) {
+    const r = Parser.parse(d.md, d.id);
+    r.title = d.name;
+    r.deckId = d.id;
+    Parser.allCards(r).forEach(c => { c.deck = d.name; });
+    root.children.push(r);
+  }
+  return root;
 }
 
-function parsedDeck(deck) { return Parser.parse(deck.md, deck.id); }
+// Schlüssel eines Knotens: "<deckId>" oder "<deckId>.0.2" (Kapitelpfad in der Zusammenfassung)
+function nodeAt(root, key) {
+  if (!key) return root;
+  const [deckId, ...idx] = key.split('.');
+  let n = root.children.find(c => c.deckId === deckId);
+  for (const i of idx) { if (!n) return null; n = n.children[+i]; }
+  return n || null;
+}
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -83,29 +96,34 @@ function route() {
   const [, view, a, b, c] = location.hash.split('/');
   document.onkeydown = null;
   $('#view').onchange = null;
+  $('#view').onclick = null;
   switch (view) {
-    case 'deck': return viewDeck(a);
+    case 'subject': return viewSubject(a);
     case 'edit': return viewEdit(a);
-    case 'learn': return viewLearn(a, b || '', c || 'due');
+    case 'new': return viewEdit(null, a);
+    case 'learn': return viewLearn(a, b || '', c || 'weak');
     default: return viewHome();
   }
 }
 
-// ---------- Startseite ----------
+const menuHtml = items => `<details class="menu"><summary class="btn" title="Mehr">⋯</summary><div>
+  ${items.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div></details>`;
+
+// ---------- Startseite: Fächer ----------
 function viewHome() {
   setHeader('Karteikarten', {
-    actions: `<button class="btn" id="importBtn">Importieren</button>
-              <button class="btn primary" id="newBtn">+ Neu</button>`,
+    actions: `<button class="btn primary" id="newSubjectBtn">+ Neues Fach</button>`,
   });
-  const decks = Store.decks().slice().sort((x, y) => x.name.localeCompare(y.name, 'de'));
-  $('#view').innerHTML = decks.length ? `
+  const subjects = Store.subjects();
+  $('#view').innerHTML = subjects.length ? `
     <div class="grid">
-      ${decks.map(d => {
-        const s = stats(Parser.allCards(parsedDeck(d)));
-        return `<a class="deck-card" href="#/deck/${d.id}">
-          <h2>${esc(d.name)}</h2>
+      ${subjects.map(sub => {
+        const decks = Store.decksOf(sub.id);
+        const s = stats(Parser.allCards(subjectTree(sub)));
+        return `<a class="deck-card" href="#/subject/${sub.id}">
+          <h2>${esc(sub.name)}</h2>
           <div class="row">${statsHtml(s)}</div>
-          <small>${s.due ? `${s.due} Karten fällig` : 'Alles erledigt ✓'}</small>
+          <small>${decks.length} Zusammenfassung${decks.length === 1 ? '' : 'en'} · ${!s.total ? 'noch leer' : s.due ? `${s.due} Karten fällig` : 'alles erledigt ✓'}</small>
         </a>`;
       }).join('')}
     </div>
@@ -115,35 +133,47 @@ function viewHome() {
     </div>` : `
     <div class="empty">
       <p>Noch keine Fächer vorhanden.</p>
-      <p>Lege ein neues Fach an, importiere eine Markdown-Datei<br>oder starte mit dem Beispiel.</p>
+      <p>Lege ein Fach an und füge Zusammenfassungen hinzu,<br>oder starte mit dem Beispiel.</p>
       <button class="btn primary" id="sampleBtn">Beispiel laden</button>
       <p><button class="btn ghost" id="importAll">Sicherung laden</button></p>
     </div>`;
   $('#view').insertAdjacentHTML('beforeend', `<p class="version">Version ${APP_VERSION}</p>`);
 
-  $('#newBtn').onclick = () => { location.hash = '#/edit/new'; };
-  $('#importBtn').onclick = () => $('#fileInput').click();
+  $('#newSubjectBtn').onclick = () => {
+    const name = (prompt('Name des Fachs, z. B. Datenbanken') || '').trim();
+    if (!name) return;
+    const s = Store.saveSubject({ id: Store.newId(), name });
+    location.hash = `#/subject/${s.id}`;
+  };
   $('#importAll').onclick = () => $('#backupInput').click();
   if ($('#exportAll')) $('#exportAll').onclick = () =>
     download(`karteikarten-sicherung-${new Date().toISOString().slice(0, 10)}.json`, Store.exportAll(), 'application/json');
   if ($('#sampleBtn')) $('#sampleBtn').onclick = async () => {
     try {
-      const md = await (await fetch('beispiel.md')).text();
-      Store.saveDeck({ id: uid(), name: 'Beispiel', md });
+      const sub = Store.saveSubject({ id: Store.newId(), name: 'Beispiel-Fach' });
+      for (const [file, name] of [['beispiel/01-datenbanken.md', '01 Relationale Datenbanken'], ['beispiel/02-statistik.md', '02 Statistik']]) {
+        const md = await (await fetch(file)).text();
+        Store.saveDeck({ id: Store.newId(), subjectId: sub.id, name, md });
+      }
       route();
     } catch { alert('Beispiel konnte nicht geladen werden.'); }
   };
 }
 
+// Import von .md-Dateien in ein Fach
+let importSubjectId = null;
 $('#fileInput').onchange = async e => {
+  const sid = importSubjectId;
   for (const f of e.target.files) {
     const md = await f.text();
     const name = f.name.replace(/\.(md|markdown|txt)$/i, '');
-    const existing = Store.decks().find(d => d.name === name);
-    if (existing && confirm(`„${name}“ existiert bereits. Inhalt ersetzen? (Lernfortschritt bleibt erhalten)`)) {
-      existing.md = md; Store.saveDeck(existing);
-    } else if (!existing) {
-      Store.saveDeck({ id: uid(), name, md });
+    const existing = Store.decksOf(sid).find(d => d.name === name);
+    if (existing) {
+      if (confirm(`„${name}“ gibt es in diesem Fach schon. Inhalt ersetzen? (Lernfortschritt bleibt erhalten)`)) {
+        existing.md = md; Store.saveDeck(existing);
+      }
+    } else {
+      Store.saveDeck({ id: Store.newId(), subjectId: sid, name, md });
     }
   }
   e.target.value = '';
@@ -189,54 +219,60 @@ function ratingClass(card) {
   return r == null ? 'rn' : `r${r}`;
 }
 
-const selKey = id => `kk.sel.${id}`;
-const loadSel = id => new Set(JSON.parse(sessionStorage.getItem(selKey(id)) || '[]'));
-const saveSel = (id, set) => sessionStorage.setItem(selKey(id), JSON.stringify([...set]));
-const openKey = id => `kk.open.${id}`;
+// Sitzungszustand je Fach (bleibt beim Hin- und Herwechseln zum Lernmodus erhalten)
+const sess = {
+  get: (k, d) => JSON.parse(sessionStorage.getItem(k) ?? 'null') ?? d,
+  set: (k, v) => sessionStorage.setItem(k, JSON.stringify(v)),
+};
+const loadSel = sid => new Set(sess.get(`kk.sel.${sid}`, []));
+const saveSel = (sid, set) => sess.set(`kk.sel.${sid}`, [...set]);
 
-// ---------- Fach-Ansicht (Kapitelbaum) ----------
-function viewDeck(id) {
-  const deck = Store.deck(id);
-  if (!deck) return (location.hash = '#/');
-  const root = parsedDeck(deck);
+// ---------- Fach-Ansicht: Zusammenfassungen > Kapitel > Fragen ----------
+function viewSubject(sid) {
+  const subject = Store.subject(sid);
+  if (!subject) return (location.hash = '#/');
+  const root = subjectTree(subject);
   const all = Parser.allCards(root);
   const s = stats(all);
   const filter = getFilter();
   const filterLabel = FILTERS.find(f => f[0] === filter)[1];
   const count = cards => cards.filter(c => matches(c, filter)).length;
-  const sel = loadSel(id);
+  const selecting = sess.get(`kk.selmode.${sid}`, false);
+  const sel = loadSel(sid);
   const allIds = new Set(all.map(c => c.id));
   [...sel].forEach(x => { if (!allIds.has(x)) sel.delete(x); }); // gelöschte Karten aus Auswahl entfernen
-  const savedOpen = JSON.parse(sessionStorage.getItem(openKey(id)) || 'null');
+  const savedOpen = sess.get(`kk.open.${sid}`, null);
 
-  setHeader(deck.name, {
+  setHeader(subject.name, {
     back: '#/',
-    actions: `<button class="btn" id="editBtn">Bearbeiten</button>
-              <details class="menu"><summary class="btn">⋯</summary><div>
-                <button id="dlBtn">Als .md herunterladen</button>
-                <button id="resetBtn">Lernfortschritt zurücksetzen</button>
-                <button id="delBtn" class="danger">Fach löschen</button>
-              </div></details>`,
+    actions: `<a class="btn primary" href="#/new/${sid}" title="Neue Zusammenfassung">+ Neu</a>
+      ${menuHtml([
+        ['importBtn', 'Zusammenfassung importieren (.md)'],
+        ['renameBtn', 'Fach umbenennen'],
+        ['resetBtn', 'Lernfortschritt zurücksetzen'],
+        ['delBtn', 'Fach löschen', 'danger'],
+      ])}`,
   });
 
   const cardRow = c => `
-    <div class="card-row">
-      <label><input type="checkbox" class="sel-card" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}>
-        <span class="dot ${ratingClass(c)}"></span><span class="q">${esc(c.question)}</span></label>
-      <a class="btn small play" href="#/learn/${id}/c-${c.id}/all" title="Nur diese Frage lernen">▶</a>
-    </div>`;
+    <label class="card-row" data-id="${c.id}" title="${selecting ? '' : 'Diese Frage lernen'}">
+      <input type="checkbox" class="sel-card" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}>
+      <span class="dot ${ratingClass(c)}"></span><span class="q">${esc(c.question)}</span>
+    </label>`;
 
   function renderNode(node, key, depth) {
     const cards = Parser.allCards(node);
-    if (!cards.length) return '';
+    const isDeck = depth === 0;
+    if (!cards.length && !isDeck) return '';
     const n = count(cards);
-    const open = savedOpen ? savedOpen.includes(key) : depth < 1;
-    return `<details class="node" data-key="${key}" ${open ? 'open' : ''}>
+    const open = savedOpen ? savedOpen.includes(key) : isDeck;
+    return `<details class="node ${isDeck ? 'deck' : ''}" data-key="${key}" ${open ? 'open' : ''}>
       <summary>
-        <input type="checkbox" class="sel-node" data-key="${key}" title="Kapitel auswählen">
+        <input type="checkbox" class="sel-node" data-key="${key}" ${cards.length ? '' : 'disabled'}>
         <span class="node-title">${esc(node.title)}</span>
-        <span class="node-stats">${statsHtml(stats(cards))}</span>
-        <a class="btn small play ${n ? 'primary' : 'disabled'}" href="#/learn/${id}/${key}/${filter}"
+        <span class="node-stats">${cards.length ? statsHtml(stats(cards)) : '<span class="stat">noch leer</span>'}</span>
+        ${isDeck ? `<a class="btn small ghost edit" href="#/edit/${node.deckId}" title="Zusammenfassung bearbeiten">✎</a>` : ''}
+        <a class="btn small play ${n ? 'primary' : 'disabled'}" href="#/learn/${sid}/${key}/${filter}"
            title="${n} Karten lernen (${filterLabel})">▶ ${n}</a>
       </summary>
       <div class="node-body">
@@ -266,47 +302,60 @@ function viewDeck(id) {
         ${FILTERS.map(([k, label, tip]) => `<button data-f="${k}" class="${k === filter ? 'active' : ''}" title="${tip}">${label}</button>`).join('')}
       </div>
       <div class="deck-buttons">
-        <a class="btn primary big ${total ? '' : 'disabled'}" href="#/learn/${id}//${filter}">Ganzes Fach lernen (${total})</a>
+        <a class="btn primary big ${total ? '' : 'disabled'}" href="#/learn/${sid}//${filter}">Ganzes Fach lernen (${total})</a>
       </div>
       <label class="toggle"><input type="checkbox" id="shuffleChk" ${localStorage.getItem('kk.shuffle') === '1' ? 'checked' : ''}> Karten mischen</label>
     </section>
-    ${all.length ? `
+    ${root.children.length ? `
     <div class="tree-tools">
+      <button class="btn small ${selecting ? 'primary' : ''}" id="selModeBtn">${selecting ? 'Fertig' : 'Auswählen'}</button>
+      <span class="spacer"></span>
       <button class="btn ghost small" id="expandAll">Alle aufklappen</button>
       <button class="btn ghost small" id="collapseAll">Alle zuklappen</button>
     </div>
-    <section class="tree" id="tree">
-      ${root.cards.map(cardRow).join('')}
-      ${root.children.map((c, i) => renderNode(c, `${i}`, 0)).join('')}
+    <section class="tree ${selecting ? 'selecting' : ''}" id="tree">
+      ${root.children.map(d => renderNode(d, d.deckId, 0)).join('')}
     </section>
     <div class="selbar" id="selbar" hidden></div>`
-    : `<div class="empty"><p>Noch keine Karten erkannt.</p><p>Tippe auf „Bearbeiten“, um Inhalte hinzuzufügen.</p></div>`}`;
+    : `<div class="empty"><p>Noch keine Zusammenfassungen in diesem Fach.</p>
+         <p><a class="btn primary" href="#/new/${sid}">+ Neue Zusammenfassung</a>
+            <button class="btn" id="importBtn2">Datei importieren</button></p></div>`}`;
 
   // --- Filter
   document.querySelectorAll('#filterSeg button').forEach(b => b.onclick = () => {
     localStorage.setItem('kk.filter', b.dataset.f);
-    viewDeck(id);
+    viewSubject(sid);
   });
 
   // --- Aufgeklappte Kapitel merken
-  const saveOpen = () => sessionStorage.setItem(openKey(id),
-    JSON.stringify([...document.querySelectorAll('details.node[open]')].map(d => d.dataset.key)));
+  const saveOpen = () => sess.set(`kk.open.${sid}`,
+    [...document.querySelectorAll('details.node[open]')].map(d => d.dataset.key));
   document.querySelectorAll('details.node').forEach(d => d.addEventListener('toggle', saveOpen));
   if ($('#expandAll')) {
     $('#expandAll').onclick = () => { document.querySelectorAll('details.node').forEach(d => d.open = true); saveOpen(); };
     $('#collapseAll').onclick = () => { document.querySelectorAll('details.node').forEach(d => d.open = false); saveOpen(); };
   }
 
-  // --- Auswahl
-  // Klicks auf Häkchen und Buttons in der Kapitelzeile sollen das Kapitel nicht auf-/zuklappen
-  document.querySelectorAll('.node > summary .sel-node, .node > summary .play').forEach(el =>
+  // --- Auswahlmodus
+  if ($('#selModeBtn')) $('#selModeBtn').onclick = () => {
+    if (selecting) sel.clear();
+    saveSel(sid, sel);
+    sess.set(`kk.selmode.${sid}`, !selecting);
+    viewSubject(sid);
+  };
+
+  // Klicks auf Häkchen und Knöpfe in der Kapitelzeile sollen das Kapitel nicht auf-/zuklappen
+  document.querySelectorAll('.node > summary .sel-node, .node > summary .play, .node > summary .edit').forEach(el =>
     el.addEventListener('click', e => e.stopPropagation()));
-  document.querySelectorAll('.node > summary').forEach(sm => sm.addEventListener('click', e => {
-    if (e.target.closest('.sel-node, .play')) e.preventDefault();
-  }));
+
+  // Normalmodus: Tipp auf eine Frage = genau diese Frage lernen
+  $('#view').onclick = e => {
+    const row = e.target.closest('.card-row');
+    if (row && !selecting) { e.preventDefault(); location.hash = `#/learn/${sid}/c-${row.dataset.id}/all`; }
+  };
 
   function refreshSel() {
-    saveSel(id, sel);
+    saveSel(sid, sel);
     document.querySelectorAll('.sel-card').forEach(cb => { cb.checked = sel.has(cb.value); });
     document.querySelectorAll('.sel-node').forEach(cb => {
       const ids = Parser.allCards(nodeAt(root, cb.dataset.key)).map(c => c.id);
@@ -318,15 +367,13 @@ function viewDeck(id) {
     if (!bar) return;
     const chosen = all.filter(c => sel.has(c.id));
     const nf = count(chosen);
-    bar.hidden = !chosen.length;
-    bar.innerHTML = `
+    bar.hidden = !selecting;
+    bar.innerHTML = chosen.length ? `
       <span><b>${chosen.length}</b> ausgewählt</span>
       <div class="selbar-btns">
-        <button class="btn ghost small" id="selClear">Aufheben</button>
-        <a class="btn small" href="#/learn/${id}/sel/all">Alle (${chosen.length})</a>
-        ${filter !== 'all' ? `<a class="btn small primary ${nf ? '' : 'disabled'}" href="#/learn/${id}/sel/${filter}">${filterLabel} (${nf})</a>` : ''}
-      </div>`;
-    if ($('#selClear')) $('#selClear').onclick = () => { sel.clear(); refreshSel(); };
+        <a class="btn small" href="#/learn/${sid}/sel/all">Alle lernen (${chosen.length})</a>
+        ${filter !== 'all' ? `<a class="btn small primary ${nf ? '' : 'disabled'}" href="#/learn/${sid}/sel/${filter}">${filterLabel} (${nf})</a>` : ''}
+      </div>` : `<span class="muted">Tippe Fragen oder Kapitel an, um sie auszuwählen.</span>`;
   }
 
   $('#view').onchange = e => {
@@ -341,31 +388,51 @@ function viewDeck(id) {
   };
   refreshSel();
 
+  // --- Sonstiges
   $('#shuffleChk').onchange = e => localStorage.setItem('kk.shuffle', e.target.checked ? '1' : '0');
-  $('#editBtn').onclick = () => { location.hash = `#/edit/${id}`; };
-  $('#dlBtn').onclick = () => download(`${deck.name}.md`, deck.md);
+  const importMd = () => { importSubjectId = sid; $('#fileInput').click(); };
+  $('#importBtn').onclick = importMd;
+  if ($('#importBtn2')) $('#importBtn2').onclick = importMd;
+  $('#renameBtn').onclick = () => {
+    const name = (prompt('Neuer Name des Fachs', subject.name) || '').trim();
+    if (name) { subject.name = name; Store.saveSubject(subject); route(); }
+  };
   $('#resetBtn').onclick = () => {
-    if (confirm('Lernfortschritt für dieses Fach wirklich zurücksetzen?')) { Store.resetProgress(all.map(c => c.id)); route(); }
+    if (confirm(`Lernfortschritt für „${subject.name}“ wirklich zurücksetzen?`)) { Store.resetProgress(all.map(c => c.id)); route(); }
   };
   $('#delBtn').onclick = () => {
-    if (confirm(`Fach „${deck.name}“ wirklich löschen?`)) { Store.deleteDeck(id); location.hash = '#/'; }
+    const n = root.children.length;
+    if (confirm(`Fach „${subject.name}“ mit ${n} Zusammenfassung${n === 1 ? '' : 'en'} wirklich löschen?`)) {
+      Store.resetProgress(all.map(c => c.id));
+      Store.deleteSubject(sid);
+      location.hash = '#/';
+    }
   };
 }
 
-// ---------- Editor ----------
-function viewEdit(id) {
-  const isNew = id === 'new';
-  const deck = isNew ? { id: uid(), name: '', md: '# Kapitel 1\n\n## Erste Frage?\nAntwort …\n' } : Store.deck(id);
-  if (!deck) return (location.hash = '#/');
+// ---------- Editor (eine Zusammenfassung) ----------
+function viewEdit(deckId, newInSubject) {
+  const isNew = !deckId;
+  const deck = isNew
+    ? { id: Store.newId(), subjectId: newInSubject, name: '', md: '# Kapitel 1\n\n## Unterkapitel 1.1\n\n### Erste Frage?\nAntwort …\n' }
+    : Store.deck(deckId);
+  if (!deck || !Store.subject(deck.subjectId)) return (location.hash = '#/');
+  const back = `#/subject/${deck.subjectId}`;
 
-  setHeader(isNew ? 'Neues Fach' : 'Bearbeiten', {
-    back: isNew ? '#/' : `#/deck/${id}`,
-    actions: `<button class="btn primary" id="saveBtn">Speichern</button>`,
+  setHeader(isNew ? 'Neue Zusammenfassung' : 'Bearbeiten', {
+    back,
+    actions: `<button class="btn primary" id="saveBtn">Speichern</button>
+      ${isNew ? '' : menuHtml([['dlBtn', 'Als .md herunterladen'], ['delDeckBtn', 'Zusammenfassung löschen', 'danger']])}`,
   });
 
   $('#view').innerHTML = `
     <div class="editor">
-      <input id="nameInput" class="input" placeholder="Name des Fachs, z. B. Datenbanken" value="${esc(deck.name)}">
+      <div class="editor-row">
+        <input id="nameInput" class="input" placeholder="Name, z. B. 01 Relationales Modell" value="${esc(deck.name)}">
+        <select id="subjectSel" class="input" title="Fach">
+          ${Store.subjects().map(s => `<option value="${s.id}" ${s.id === deck.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>
+      </div>
       <textarea id="mdInput" class="input" spellcheck="true">${esc(deck.md)}</textarea>
       <div class="editor-info" id="parseInfo"></div>
       <details class="help">
@@ -381,6 +448,7 @@ Was ist X? :: Schnellkarte in einer Zeile
 Was ist Y? :: Noch eine</pre>
         <p>Eine Überschrift <b>ohne Unterüberschriften</b> mit Text darunter wird zur Karte.
         Alle Überschriften darüber sind Kapitel. Zeilen mit <code> :: </code> sind Schnellkarten.</p>
+        <p>Tipp: Mit einer Nummer am Anfang des Namens (01, 02 …) bestimmst du die Reihenfolge der Zusammenfassungen im Fach.</p>
       </details>
     </div>`;
 
@@ -409,40 +477,51 @@ Was ist Y? :: Noch eine</pre>
     if (!name) { alert('Bitte einen Namen eingeben.'); $('#nameInput').focus(); return; }
     deck.name = name;
     deck.md = ta.value;
+    deck.subjectId = $('#subjectSel').value;
     Store.saveDeck(deck);
-    location.hash = `#/deck/${deck.id}`;
+    location.hash = `#/subject/${deck.subjectId}`;
   }
   $('#saveBtn').onclick = save;
+  if (!isNew) {
+    $('#dlBtn').onclick = () => download(`${deck.name}.md`, deck.md);
+    $('#delDeckBtn').onclick = () => {
+      if (confirm(`Zusammenfassung „${deck.name}“ wirklich löschen?`)) {
+        Store.resetProgress(Parser.allCards(Parser.parse(deck.md, deck.id)).map(c => c.id));
+        Store.deleteDeck(deck.id);
+        location.hash = back;
+      }
+    };
+  }
 }
 
 // ---------- Lernmodus ----------
-function viewLearn(id, key, mode) {
-  const deck = Store.deck(id);
-  if (!deck) return (location.hash = '#/');
-  const root = parsedDeck(deck);
+function viewLearn(sid, key, mode) {
+  const subject = Store.subject(sid);
+  if (!subject) return (location.hash = '#/');
+  const root = subjectTree(subject);
   let queue, title;
   if (key === 'sel') {                       // Auswahl aus dem Kapitelbaum
-    const sel = loadSel(id);
+    const sel = loadSel(sid);
     queue = Parser.allCards(root).filter(c => sel.has(c.id));
     title = 'Auswahl';
   } else if (key.startsWith('c-')) {         // eine einzelne Frage
     queue = Parser.allCards(root).filter(c => c.id === key.slice(2));
     title = 'Einzelne Frage';
-  } else {                                   // ein Kapitel (oder ganzes Fach)
+  } else {                                   // Zusammenfassung, Kapitel oder ganzes Fach
     const node = nodeAt(root, key);
-    if (!node) return (location.hash = `#/deck/${id}`);
+    if (!node) return (location.hash = `#/subject/${sid}`);
     queue = Parser.allCards(node);
-    title = node.title || deck.name;
+    title = node.title;
   }
   queue = queue.filter(c => matches(c, mode));
   if (localStorage.getItem('kk.shuffle') === '1') shuffle(queue);
+
+  setHeader(title, { back: `#/subject/${sid}` });
 
   const total = queue.length;
   const result = { 0: 0, 1: 0, 2: 0 }; // Ergebnis beim ersten Versuch je Karte
   const answered = new Set();          // Karten, die schon einmal bewertet wurden
   let card = null, flipped = false;
-
-  setHeader(title, { back: `#/deck/${id}` });
 
   function next() {
     card = queue.shift();
@@ -457,7 +536,7 @@ function viewLearn(id, key, mode) {
           ? `<span class="tag">Wiederholung</span> ${answered.size} / ${total} · noch ${open} zu wiederholen`
           : `Karte ${answered.size + 1} / ${total}${open ? ` · ${open} zu wiederholen` : ''}`}</div>
         <article class="flashcard" id="fc">
-          <div class="crumb">${esc(card.path.join(' › '))}</div>
+          <div class="crumb">${esc([card.deck, ...card.path].join(' › '))}</div>
           <div class="question md">${renderMd(card.question)}</div>
           <div class="answer md" hidden>${renderMd(card.answer)}</div>
         </article>
@@ -507,8 +586,8 @@ function viewLearn(id, key, mode) {
             <div><b class="c0">${result[0]}</b><span>nicht gewusst</span></div>
           </div>` : `<h2>Keine passenden Karten 👍</h2><p>Mit dem gewählten Filter gibt es hier gerade nichts zu lernen.</p>`}
         <p>
-          <a class="btn primary" href="#/deck/${id}">Zurück zum Fach</a>
-          <a class="btn" href="#/learn/${id}/${key}/all" onclick="setTimeout(route)">Alle Karten üben</a>
+          <a class="btn primary" href="#/subject/${sid}">Zurück zum Fach</a>
+          <a class="btn" href="#/learn/${sid}/${key}/all" onclick="setTimeout(route)">Alle Karten üben</a>
         </p>
       </div>`;
   }
@@ -517,7 +596,7 @@ function viewLearn(id, key, mode) {
     if (e.target.matches('input, textarea')) return;
     if (!flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
     else if (flipped && ['1', '2', '3'].includes(e.key)) rate(+e.key - 1);
-    else if (e.key === 'Escape') location.hash = `#/deck/${id}`;
+    else if (e.key === 'Escape') location.hash = `#/subject/${sid}`;
   };
 
   next();

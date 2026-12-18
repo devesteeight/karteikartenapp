@@ -1,6 +1,6 @@
-# Kapitel 1: Relationale Datenbanken
+# Kapitel 1: Grundbegriffe
 
-## 1.1 Grundbegriffe
+## 1.1 Schlüssel
 
 ### Was ist ein Primärschlüssel?
 Ein Attribut (oder eine Attributkombination), das jedes Tupel einer Relation **eindeutig** identifiziert.
@@ -25,26 +25,18 @@ Wenn sie in 2NF ist und **kein Nicht-Schlüsselattribut transitiv** vom Schlüss
 | 2NF | volle funktionale Abhängigkeit |
 | 3NF | keine transitiven Abhängigkeiten |
 
-## 1.3 SQL – Schnellkarten
+# Kapitel 2: SQL
+
+## 2.1 Befehle (Schnellkarten)
 
 Welcher Befehl liest Daten? :: `SELECT`
 Welcher Befehl löscht eine Tabelle? :: `DROP TABLE`
 Wofür steht ACID? :: Atomicity, Consistency, Isolation, Durability
 
-# Kapitel 2: Mathematik
+## 2.2 Joins
 
-## 2.1 Statistik
+### Was liefert ein INNER JOIN?
+Nur die Zeilen, für die in **beiden** Tabellen ein passender Eintrag existiert.
 
-### Wie lautet die Formel für den Mittelwert?
-$$\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i$$
-
-### Was beschreibt die Varianz?
-Die mittlere quadratische Abweichung vom Mittelwert:
-
-$$\sigma^2 = \frac{1}{n} \sum_{i=1}^{n} (x_i - \bar{x})^2$$
-
-### Beispiel-Code: Mittelwert in Python
-```python
-def mittelwert(xs):
-    return sum(xs) / len(xs)
-```
+### Was liefert ein LEFT JOIN?
+Alle Zeilen der linken Tabelle; fehlt rechts ein Partner, werden die Spalten mit `NULL` gefüllt.

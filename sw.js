@@ -1,7 +1,7 @@
 // Service Worker: macht die App offline-fähig.
 // App-Dateien: erst Netz, bei Offline aus dem Cache. CDN-Bibliotheken: aus dem Cache, sonst Netz.
-const CACHE = 'kk-v2';
-const APP = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'store.js', 'beispiel.md', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'kk-v3';
+const APP = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'store.js', 'beispiel/01-datenbanken.md', 'beispiel/02-statistik.md', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
