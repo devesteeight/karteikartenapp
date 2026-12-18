@@ -1,4 +1,4 @@
-const APP_VERSION = '5';
+const APP_VERSION = '6';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -269,9 +269,11 @@ function viewSubject(sid) {
     return `<details class="node ${isDeck ? 'deck' : ''}" data-key="${key}" ${open ? 'open' : ''}>
       <summary>
         <input type="checkbox" class="sel-node" data-key="${key}" ${cards.length ? '' : 'disabled'}>
-        <span class="node-title">${esc(node.title)}</span>
+        <span class="node-head">
+          <span class="node-title">${esc(node.title)}</span>
+          ${isDeck ? `<a class="btn small ghost edit" href="#/edit/${node.deckId}" title="Zusammenfassung bearbeiten">✎</a>` : ''}
+        </span>
         <span class="node-stats">${cards.length ? statsHtml(stats(cards)) : '<span class="stat">noch leer</span>'}</span>
-        ${isDeck ? `<a class="btn small ghost edit" href="#/edit/${node.deckId}" title="Zusammenfassung bearbeiten">✎</a>` : ''}
         <a class="btn small play ${n ? 'primary' : 'disabled'}" href="#/learn/${sid}/${key}/${filter}"
            title="${n} Karten lernen (${filterLabel})">▶ ${n}</a>
       </summary>
