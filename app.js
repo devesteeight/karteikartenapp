@@ -1,4 +1,4 @@
-const APP_VERSION = '3';
+const APP_VERSION = '4';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -20,11 +20,6 @@ function renderMd(src) {
     const [tex, display] = math[n];
     return window.katex ? katex.renderToString(tex, { displayMode: display, throwOnError: false }) : esc(tex);
   });
-}
-
-function isDue(card, now = Date.now()) {
-  const p = Store.progress(card.id);
-  return !p || p.due <= now;
 }
 
 // Letzte Bewertung einer Karte: 2 = gewusst, 1 = unsicher, 0 = nicht gewusst, null = neu
@@ -87,6 +82,7 @@ window.addEventListener('hashchange', route);
 function route() {
   const [, view, a, b, c] = location.hash.split('/');
   document.onkeydown = null;
+  $('#view').onchange = null;
   switch (view) {
     case 'deck': return viewDeck(a);
     case 'edit': return viewEdit(a);
@@ -170,6 +166,34 @@ function download(name, content, type = 'text/markdown') {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ---------- Filter & Auswahl ----------
+const FILTERS = [
+  ['weak', 'Nicht grün', 'rote, gelbe und neue Karten'],
+  ['red', 'Nur rot', 'nur nicht gewusste Karten'],
+  ['due', 'Fällig', 'nach Wiederholungsplan fällige Karten'],
+  ['all', 'Alle', 'alle Karten'],
+];
+const getFilter = () => localStorage.getItem('kk.filter') || 'weak';
+
+function matches(card, mode, now = Date.now()) {
+  const p = Store.progress(card.id);
+  const r = lastRating(p);
+  if (mode === 'weak') return r !== 2;
+  if (mode === 'red') return r === 0;
+  if (mode === 'due') return !p || p.due <= now;
+  return true;
+}
+
+function ratingClass(card) {
+  const r = lastRating(Store.progress(card.id));
+  return r == null ? 'rn' : `r${r}`;
+}
+
+const selKey = id => `kk.sel.${id}`;
+const loadSel = id => new Set(JSON.parse(sessionStorage.getItem(selKey(id)) || '[]'));
+const saveSel = (id, set) => sessionStorage.setItem(selKey(id), JSON.stringify([...set]));
+const openKey = id => `kk.open.${id}`;
+
 // ---------- Fach-Ansicht (Kapitelbaum) ----------
 function viewDeck(id) {
   const deck = Store.deck(id);
@@ -177,6 +201,13 @@ function viewDeck(id) {
   const root = parsedDeck(deck);
   const all = Parser.allCards(root);
   const s = stats(all);
+  const filter = getFilter();
+  const filterLabel = FILTERS.find(f => f[0] === filter)[1];
+  const count = cards => cards.filter(c => matches(c, filter)).length;
+  const sel = loadSel(id);
+  const allIds = new Set(all.map(c => c.id));
+  [...sel].forEach(x => { if (!allIds.has(x)) sel.delete(x); }); // gelöschte Karten aus Auswahl entfernen
+  const savedOpen = JSON.parse(sessionStorage.getItem(openKey(id)) || 'null');
 
   setHeader(deck.name, {
     back: '#/',
@@ -188,24 +219,34 @@ function viewDeck(id) {
               </div></details>`,
   });
 
+  const cardRow = c => `
+    <div class="card-row">
+      <label><input type="checkbox" class="sel-card" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}>
+        <span class="dot ${ratingClass(c)}"></span><span class="q">${esc(c.question)}</span></label>
+      <a class="btn small play" href="#/learn/${id}/c-${c.id}/all" title="Nur diese Frage lernen">▶</a>
+    </div>`;
+
   function renderNode(node, key, depth) {
     const cards = Parser.allCards(node);
     if (!cards.length) return '';
-    const st = stats(cards);
-    const kids = node.children.map((c, i) => renderNode(c, key ? `${key}.${i}` : `${i}`, depth + 1)).join('');
-    const own = node.cards.length && node.children.length
-      ? `<div class="own-cards">${node.cards.length} Karte(n) direkt in diesem Kapitel</div>` : '';
-    return `<details class="node" ${depth < 1 ? 'open' : ''}>
+    const n = count(cards);
+    const open = savedOpen ? savedOpen.includes(key) : depth < 1;
+    return `<details class="node" data-key="${key}" ${open ? 'open' : ''}>
       <summary>
+        <input type="checkbox" class="sel-node" data-key="${key}" title="Kapitel auswählen">
         <span class="node-title">${esc(node.title)}</span>
-        <span class="node-stats">${statsHtml(st)}</span>
-        <a class="btn small ${st.due ? 'primary' : ''}" href="#/learn/${id}/${key}/${st.due ? 'due' : 'all'}"
-           onclick="event.stopPropagation()">${st.due ? 'Lernen' : 'Üben'}</a>
+        <span class="node-stats">${statsHtml(stats(cards))}</span>
+        <a class="btn small play ${n ? 'primary' : 'disabled'}" href="#/learn/${id}/${key}/${filter}"
+           title="${n} Karten lernen (${filterLabel})">▶ ${n}</a>
       </summary>
-      ${own}${kids}
+      <div class="node-body">
+        ${node.cards.map(cardRow).join('')}
+        ${node.children.map((c, i) => renderNode(c, `${key}.${i}`, depth + 1)).join('')}
+      </div>
     </details>`;
   }
 
+  const total = count(all);
   $('#view').innerHTML = `
     <section class="deck-head">
       <div class="big-stats">
@@ -220,16 +261,85 @@ function viewDeck(id) {
         <span><i class="seg-wrong"></i>nicht gewusst (${s.wrong})</span>
         <span><i></i>neu (${s.fresh})</span>
       </div>
+      <div class="filter-label">Was lernen?</div>
+      <div class="segmented" id="filterSeg">
+        ${FILTERS.map(([k, label, tip]) => `<button data-f="${k}" class="${k === filter ? 'active' : ''}" title="${tip}">${label}</button>`).join('')}
+      </div>
       <div class="deck-buttons">
-        <a class="btn primary big ${s.due ? '' : 'disabled'}" href="#/learn/${id}//due">Fällige lernen (${s.due})</a>
-        <a class="btn big" href="#/learn/${id}//all">Alle üben</a>
+        <a class="btn primary big ${total ? '' : 'disabled'}" href="#/learn/${id}//${filter}">Ganzes Fach lernen (${total})</a>
       </div>
       <label class="toggle"><input type="checkbox" id="shuffleChk" ${localStorage.getItem('kk.shuffle') === '1' ? 'checked' : ''}> Karten mischen</label>
     </section>
-    ${all.length ? `<section class="tree">
-      ${root.cards.length ? `<div class="own-cards">${root.cards.length} Karte(n) ohne Kapitel</div>` : ''}
+    ${all.length ? `
+    <div class="tree-tools">
+      <button class="btn ghost small" id="expandAll">Alle aufklappen</button>
+      <button class="btn ghost small" id="collapseAll">Alle zuklappen</button>
+    </div>
+    <section class="tree" id="tree">
+      ${root.cards.map(cardRow).join('')}
       ${root.children.map((c, i) => renderNode(c, `${i}`, 0)).join('')}
-    </section>` : `<div class="empty"><p>Noch keine Karten erkannt.</p><p>Tippe auf „Bearbeiten“, um Inhalte hinzuzufügen.</p></div>`}`;
+    </section>
+    <div class="selbar" id="selbar" hidden></div>`
+    : `<div class="empty"><p>Noch keine Karten erkannt.</p><p>Tippe auf „Bearbeiten“, um Inhalte hinzuzufügen.</p></div>`}`;
+
+  // --- Filter
+  document.querySelectorAll('#filterSeg button').forEach(b => b.onclick = () => {
+    localStorage.setItem('kk.filter', b.dataset.f);
+    viewDeck(id);
+  });
+
+  // --- Aufgeklappte Kapitel merken
+  const saveOpen = () => sessionStorage.setItem(openKey(id),
+    JSON.stringify([...document.querySelectorAll('details.node[open]')].map(d => d.dataset.key)));
+  document.querySelectorAll('details.node').forEach(d => d.addEventListener('toggle', saveOpen));
+  if ($('#expandAll')) {
+    $('#expandAll').onclick = () => { document.querySelectorAll('details.node').forEach(d => d.open = true); saveOpen(); };
+    $('#collapseAll').onclick = () => { document.querySelectorAll('details.node').forEach(d => d.open = false); saveOpen(); };
+  }
+
+  // --- Auswahl
+  // Klicks auf Häkchen und Buttons in der Kapitelzeile sollen das Kapitel nicht auf-/zuklappen
+  document.querySelectorAll('.node > summary .sel-node, .node > summary .play').forEach(el =>
+    el.addEventListener('click', e => e.stopPropagation()));
+  document.querySelectorAll('.node > summary').forEach(sm => sm.addEventListener('click', e => {
+    if (e.target.closest('.sel-node, .play')) e.preventDefault();
+  }));
+
+  function refreshSel() {
+    saveSel(id, sel);
+    document.querySelectorAll('.sel-card').forEach(cb => { cb.checked = sel.has(cb.value); });
+    document.querySelectorAll('.sel-node').forEach(cb => {
+      const ids = Parser.allCards(nodeAt(root, cb.dataset.key)).map(c => c.id);
+      const k = ids.filter(x => sel.has(x)).length;
+      cb.checked = k > 0 && k === ids.length;
+      cb.indeterminate = k > 0 && k < ids.length;
+    });
+    const bar = $('#selbar');
+    if (!bar) return;
+    const chosen = all.filter(c => sel.has(c.id));
+    const nf = count(chosen);
+    bar.hidden = !chosen.length;
+    bar.innerHTML = `
+      <span><b>${chosen.length}</b> ausgewählt</span>
+      <div class="selbar-btns">
+        <button class="btn ghost small" id="selClear">Aufheben</button>
+        <a class="btn small" href="#/learn/${id}/sel/all">Alle (${chosen.length})</a>
+        ${filter !== 'all' ? `<a class="btn small primary ${nf ? '' : 'disabled'}" href="#/learn/${id}/sel/${filter}">${filterLabel} (${nf})</a>` : ''}
+      </div>`;
+    if ($('#selClear')) $('#selClear').onclick = () => { sel.clear(); refreshSel(); };
+  }
+
+  $('#view').onchange = e => {
+    if (e.target.classList.contains('sel-card')) {
+      e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value);
+      refreshSel();
+    } else if (e.target.classList.contains('sel-node')) {
+      const ids = Parser.allCards(nodeAt(root, e.target.dataset.key)).map(c => c.id);
+      ids.forEach(x => e.target.checked ? sel.add(x) : sel.delete(x));
+      refreshSel();
+    }
+  };
+  refreshSel();
 
   $('#shuffleChk').onchange = e => localStorage.setItem('kk.shuffle', e.target.checked ? '1' : '0');
   $('#editBtn').onclick = () => { location.hash = `#/edit/${id}`; };
@@ -309,11 +419,22 @@ Was ist Y? :: Noch eine</pre>
 function viewLearn(id, key, mode) {
   const deck = Store.deck(id);
   if (!deck) return (location.hash = '#/');
-  const node = nodeAt(parsedDeck(deck), key);
-  if (!node) return (location.hash = `#/deck/${id}`);
-
-  let queue = Parser.allCards(node);
-  if (mode === 'due') queue = queue.filter(c => isDue(c));
+  const root = parsedDeck(deck);
+  let queue, title;
+  if (key === 'sel') {                       // Auswahl aus dem Kapitelbaum
+    const sel = loadSel(id);
+    queue = Parser.allCards(root).filter(c => sel.has(c.id));
+    title = 'Auswahl';
+  } else if (key.startsWith('c-')) {         // eine einzelne Frage
+    queue = Parser.allCards(root).filter(c => c.id === key.slice(2));
+    title = 'Einzelne Frage';
+  } else {                                   // ein Kapitel (oder ganzes Fach)
+    const node = nodeAt(root, key);
+    if (!node) return (location.hash = `#/deck/${id}`);
+    queue = Parser.allCards(node);
+    title = node.title || deck.name;
+  }
+  queue = queue.filter(c => matches(c, mode));
   if (localStorage.getItem('kk.shuffle') === '1') shuffle(queue);
 
   const total = queue.length;
@@ -321,7 +442,7 @@ function viewLearn(id, key, mode) {
   const answered = new Set();          // Karten, die schon einmal bewertet wurden
   let card = null, flipped = false;
 
-  setHeader(node.title || deck.name, { back: `#/deck/${id}` });
+  setHeader(title, { back: `#/deck/${id}` });
 
   function next() {
     card = queue.shift();
@@ -384,7 +505,7 @@ function viewLearn(id, key, mode) {
             <div><b class="c2">${result[2]}</b><span>gewusst</span></div>
             <div><b class="c1">${result[1]}</b><span>unsicher</span></div>
             <div><b class="c0">${result[0]}</b><span>nicht gewusst</span></div>
-          </div>` : `<h2>Keine fälligen Karten 👍</h2><p>Alles in diesem Bereich ist aktuell gelernt.</p>`}
+          </div>` : `<h2>Keine passenden Karten 👍</h2><p>Mit dem gewählten Filter gibt es hier gerade nichts zu lernen.</p>`}
         <p>
           <a class="btn primary" href="#/deck/${id}">Zurück zum Fach</a>
           <a class="btn" href="#/learn/${id}/${key}/all" onclick="setTimeout(route)">Alle Karten üben</a>
