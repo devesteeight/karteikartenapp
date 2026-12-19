@@ -31,6 +31,13 @@ Was ist X? :: Schnellkarte in einer Zeile
 - Gezielt lernen: ▶ an jeder Zusammenfassung und jedem Kapitel; Tipp auf eine Frage lernt genau diese
 - „Auswählen“: beliebige Kapitel und Fragen ankreuzen und gemeinsam lernen
 
+## Synchronisation (OneDrive)
+
+Über ☁ oben rechts einmal pro Gerät mit dem Microsoft-Konto verbinden. Daten liegen in **OneDrive › Apps › Karteikarten**:
+ein Ordner pro Fach, eine `.md`-Datei pro Zusammenfassung, `_fortschritt.json` für den Lernfortschritt.
+Abgleich beim Öffnen, nach Änderungen und beim Schließen; offline wird gesammelt. Gleichzeitige Änderungen an
+derselben Datei erzeugen eine Kopie „(Konflikt …)“, es geht nichts verloren.
+
 ## Lokal starten
 
 `start.bat` per Doppelklick ausführen (benötigt Python), danach öffnet sich http://localhost:8000.
@@ -40,7 +47,8 @@ Was ist X? :: Schnellkarte in einer Zeile
 | Datei | Inhalt |
 |---|---|
 | `parser.js` | Markdown in Kapitelbaum und Karten umwandeln |
-| `store.js` | Speicher (aktuell Browser-Speicher, später OneDrive) |
+| `store.js` | Lokaler Speicher (Fächer, Zusammenfassungen, Fortschritt, Änderungsmarker) |
+| `sync.js` | OneDrive-Synchronisation (Microsoft-Anmeldung mit PKCE, Abgleich über Microsoft Graph) |
 | `app.js` | Oberfläche, Lernmodus, Wiederholungsintervalle |
 | `sw.js` | Service Worker für Offline-Nutzung |
 | `vendor/` | Bibliotheken: marked 12.0.2 (Markdown), KaTeX 0.16.11 (Formeln), beide MIT-Lizenz |

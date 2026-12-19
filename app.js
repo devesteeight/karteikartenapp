@@ -1,4 +1,4 @@
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -102,6 +102,7 @@ function route() {
     case 'edit': return viewEdit(a);
     case 'new': return viewEdit(null, a);
     case 'learn': return viewLearn(a, b || '', c || 'weak');
+    case 'sync': return viewSync();
     default: return viewHome();
   }
 }
@@ -109,13 +110,90 @@ function route() {
 const menuHtml = items => `<details class="menu"><summary class="btn" title="Mehr">⋯</summary><div>
   ${items.map(([id, label, cls]) => `<button id="${id}" class="${cls || ''}">${label}</button>`).join('')}</div></details>`;
 
+// ---------- OneDrive-Synchronisation: Anzeige ----------
+function syncBtnHtml() {
+  return `<a class="btn sync-btn" id="syncBtn" href="#/sync">${syncBtnInner()}</a>`;
+}
+function syncBtnInner() {
+  const st = Sync.state;
+  let cls = 'off', tip = 'Nicht mit OneDrive verbunden';
+  if (st.connected) {
+    if (st.busy) { cls = 'busy'; tip = 'Synchronisiere …'; }
+    else if (st.needsLogin) { cls = 'err'; tip = 'Anmeldung abgelaufen'; }
+    else if (st.error) { cls = 'warn'; tip = `Nicht synchronisiert: ${st.error}`; }
+    else { cls = 'ok'; tip = st.lastSync ? `Synchronisiert ${timeAgo(st.lastSync)}` : 'Verbunden'; }
+  }
+  return `<span class="cloud" title="${esc(tip)}">☁</span><span class="sync-dot ${cls}"></span>`;
+}
+function updateSyncBtn() { const b = $('#syncBtn'); if (b) b.innerHTML = syncBtnInner(); }
+
+function timeAgo(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`;
+  return `am ${new Date(t).toLocaleDateString('de-DE')}`;
+}
+
+function syncBannerHtml() {
+  const st = Sync.state;
+  if (st.connected && st.needsLogin)
+    return `<div class="banner">OneDrive-Anmeldung abgelaufen – Änderungen werden gesammelt, aber nicht abgeglichen.
+      <button class="btn small primary" id="reconnectBtn">Erneut anmelden</button></div>`;
+  return '';
+}
+function bindBanner() { if ($('#reconnectBtn')) $('#reconnectBtn').onclick = () => Sync.reconnect(); }
+
+function viewSync() {
+  setHeader('Synchronisation', { back: '#/' });
+  const st = Sync.state;
+  const status = !st.connected ? '' : st.busy ? 'Synchronisiere gerade …'
+    : st.needsLogin ? 'Anmeldung abgelaufen – bitte erneut anmelden.'
+    : st.error ? `Letzter Versuch fehlgeschlagen: ${esc(st.error)}`
+    : st.lastSync ? `Zuletzt synchronisiert ${timeAgo(st.lastSync)}.` : 'Verbunden.';
+  $('#view').innerHTML = `
+    <section class="panel">
+      <h2>☁ OneDrive</h2>
+      ${st.connected ? `
+        <p>Verbunden${st.account ? ` als <b>${esc(st.account)}</b>` : ''}.</p>
+        <p class="${st.error || st.needsLogin ? 'warn-text' : 'muted'}">${status}</p>
+        <div class="row-btns">
+          ${st.needsLogin ? `<button class="btn primary" id="reconnectBtn2">Erneut anmelden</button>`
+                          : `<button class="btn primary" id="syncNowBtn" ${st.busy ? 'disabled' : ''}>Jetzt synchronisieren</button>`}
+          <button class="btn" id="disconnectBtn">Verbindung trennen</button>
+        </div>
+        <p class="muted small">Deine Daten liegen in <b>OneDrive › Apps › Karteikarten</b>: ein Ordner pro Fach,
+          eine <code>.md</code>-Datei pro Zusammenfassung und <code>_fortschritt.json</code> für den Lernfortschritt.
+          Die Dateien kannst du auch direkt im Explorer bearbeiten.</p>`
+      : `
+        <p>Verbinde die App mit deinem OneDrive, damit Laptop, Tablet und Handy dieselben Fächer,
+           Zusammenfassungen und denselben Lernfortschritt haben.</p>
+        <ul class="muted">
+          <li>Die App bekommt nur Zugriff auf ihren eigenen Ordner <b>OneDrive › Apps › Karteikarten</b>.</li>
+          <li>Was du hier schon angelegt hast, wird beim ersten Abgleich hochgeladen.</li>
+          <li>Lernen geht weiterhin auch offline – abgeglichen wird, sobald wieder Internet da ist.</li>
+        </ul>
+        ${st.error ? `<p class="warn-text">${esc(st.error)}</p>` : ''}
+        <button class="btn primary big" id="connectBtn">Mit OneDrive verbinden</button>`}
+    </section>`;
+  if ($('#connectBtn')) $('#connectBtn').onclick = () => {
+    if (!navigator.onLine) return alert('Zum Verbinden wird eine Internetverbindung benötigt.');
+    Sync.connect();
+  };
+  if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Sync.syncNow();
+  if ($('#reconnectBtn2')) $('#reconnectBtn2').onclick = () => Sync.reconnect();
+  if ($('#disconnectBtn')) $('#disconnectBtn').onclick = () => {
+    if (confirm('Verbindung zu OneDrive trennen? Deine Daten bleiben auf diesem Gerät und in OneDrive erhalten.')) Sync.disconnect();
+  };
+}
+
 // ---------- Startseite: Fächer ----------
 function viewHome() {
   setHeader('Karteikarten', {
-    actions: `<button class="btn primary" id="newSubjectBtn">+ Neues Fach</button>`,
+    actions: `${syncBtnHtml()}<button class="btn primary" id="newSubjectBtn">+ Neues Fach</button>`,
   });
   const subjects = Store.subjects();
-  $('#view').innerHTML = subjects.length ? `
+  $('#view').innerHTML = syncBannerHtml() + (subjects.length ? `
     <div class="grid">
       ${subjects.map(sub => {
         const decks = Store.decksOf(sub.id);
@@ -136,8 +214,9 @@ function viewHome() {
       <p>Lege ein Fach an und füge Zusammenfassungen hinzu,<br>oder starte mit dem Beispiel.</p>
       <button class="btn primary" id="sampleBtn">Beispiel laden</button>
       <p><button class="btn ghost" id="importAll">Sicherung laden</button></p>
-    </div>`;
+    </div>`);
   $('#view').insertAdjacentHTML('beforeend', `<p class="version">Version ${APP_VERSION}</p>`);
+  bindBanner();
 
   $('#newSubjectBtn').onclick = () => {
     const name = (prompt('Name des Fachs, z. B. Datenbanken') || '').trim();
@@ -245,7 +324,7 @@ function viewSubject(sid) {
 
   setHeader(subject.name, {
     back: '#/',
-    actions: `<a class="btn primary" href="#/new/${sid}" title="Neue Zusammenfassung">+ Neu</a>
+    actions: `${syncBtnHtml()}<a class="btn primary" href="#/new/${sid}" title="Neue Zusammenfassung">+ Neu</a>
       ${menuHtml([
         ['importBtn', 'Zusammenfassung importieren (.md)'],
         ['renameBtn', 'Fach umbenennen'],
@@ -608,8 +687,25 @@ function viewLearn(sid, key, mode) {
 document.addEventListener('click', e => {
   document.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
 });
-route();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+
+Store.onLocalChange = () => Sync.localChange();
+Sync.onChange(st => {
+  updateSyncBtn();
+  const h = location.hash;
+  if (h === '#/sync') viewSync();
+  // Nach einem Abgleich mit Änderungen: Übersicht neu zeichnen (nicht beim Lernen oder Bearbeiten)
+  else if (!st.busy && st.lastChanged && (h === '' || h === '#/' || h.startsWith('#/subject/'))) route();
+  else if (!st.busy && (h === '' || h === '#/') && !$('.banner') !== !syncBannerHtml()) route();
+});
+
+(async () => {
+  const mode = await Sync.init();
+  if (mode === 'iframe') return; // unsichtbarer Anmelde-Rahmen: nur Code weiterreichen
+  route();
+  Sync.start();
+})();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && window.parent === window) {
   // Neue Version installiert -> Seite einmal automatisch neu laden
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });

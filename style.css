@@ -198,3 +198,22 @@ textarea.input { min-height: 60vh; resize: vertical; font-family: ui-monospace, 
 .rate.r1 { border-color: var(--amber); color: var(--amber); }
 .rate.r2 { border-color: var(--green); color: var(--green); }
 .finish .btn { margin: .3rem; }
+
+/* ---------- Synchronisation ---------- */
+.sync-btn { position: relative; padding: .45rem .7rem; }
+.sync-btn .cloud { font-size: 1.3rem; line-height: 1; }
+.sync-dot { position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--surface); }
+.sync-dot.off { background: var(--border); }
+.sync-dot.ok { background: var(--green); }
+.sync-dot.busy { background: var(--primary); animation: pulse 1s infinite alternate; }
+.sync-dot.warn { background: #eab308; }
+.sync-dot.err { background: var(--red); }
+@keyframes pulse { to { opacity: .3; } }
+.banner { background: color-mix(in srgb, #eab308 18%, var(--surface)); border: 1px solid #eab308; border-radius: 10px;
+  padding: .7rem .9rem; margin-bottom: 1rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.2rem 1.3rem; box-shadow: var(--shadow); max-width: 640px; margin: 0 auto; }
+.panel h2 { margin-top: 0; }
+.row-btns { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1rem 0; }
+.warn-text { color: #b45309; }
+@media (prefers-color-scheme: dark) { .warn-text { color: #fbbf24; } }
+.small { font-size: .85rem; }
