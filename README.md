@@ -43,3 +43,4 @@ Was ist X? :: Schnellkarte in einer Zeile
 | `store.js` | Speicher (aktuell Browser-Speicher, später OneDrive) |
 | `app.js` | Oberfläche, Lernmodus, Wiederholungsintervalle |
 | `sw.js` | Service Worker für Offline-Nutzung |
+| `vendor/` | Bibliotheken: marked 12.0.2 (Markdown), KaTeX 0.16.11 (Formeln), beide MIT-Lizenz |
