@@ -1,4 +1,4 @@
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
