@@ -71,21 +71,30 @@ const Parser = (() => {
     }
 
     build(root, []);
-    // Karten-Überschriften aus dem Baum entfernen (sie sind Karten, keine Kapitel)
+    // Karten-Überschriften aus dem Baum entfernen (sie sind Karten, keine Kapitel).
+    // "seq" hält die Reihenfolge wie in der Datei fest: Fragen und Unterkapitel gemischt.
     (function prune(node) {
       const keep = [];
+      const seq = node.cards.map(card => ({ card })); // Schnellkarten stehen vor den Unterüberschriften
       for (const c of node.children) {
-        if (c.isCardHeading) node.cards.push(...c.cards);
-        else { prune(c); keep.push(c); }
+        if (c.isCardHeading) { node.cards.push(...c.cards); c.cards.forEach(card => seq.push({ card })); }
+        else { prune(c); keep.push(c); seq.push({ node: c, index: keep.length - 1 }); }
       }
       node.children = keep;
+      node.seq = seq;
     })(root);
     return root;
   }
 
+  // Alle Karten eines Knotens in Datei-Reihenfolge
   function allCards(node) {
-    const out = [...node.cards];
-    node.children.forEach(c => out.push(...allCards(c)));
+    if (!node.seq) {
+      const out = [...node.cards];
+      node.children.forEach(c => out.push(...allCards(c)));
+      return out;
+    }
+    const out = [];
+    for (const s of node.seq) s.card ? out.push(s.card) : out.push(...allCards(s.node));
     return out;
   }
 

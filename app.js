@@ -1,4 +1,4 @@
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -79,7 +79,8 @@ function nodeAt(root, key) {
 }
 
 // Frage als Klartext für Listen (Bilder als 🖼)
-const plainQ = c => c.question.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '🖼').trim() + (c.extra && /!\[/.test(c.extra) ? ' 🖼' : '');
+const plainQ = c => c.question.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '🖼')
+  .replace(/\*\*|__|==|`/g, '').replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, '$1$2').trim() + (c.extra && /!\[/.test(c.extra) ? ' 🖼' : '');
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -377,8 +378,8 @@ function viewSubject(sid) {
            title="${n} Karten lernen (${filterLabel})">▶ ${n}</a>
       </summary>
       <div class="node-body">
-        ${node.cards.map(cardRow).join('')}
-        ${node.children.map((c, i) => renderNode(c, `${key}.${i}`, depth + 1)).join('')}
+        ${(node.seq || [...node.cards.map(card => ({ card })), ...node.children.map((n, index) => ({ node: n, index }))])
+          .map(x => x.card ? cardRow(x.card) : renderNode(x.node, `${key}.${x.index}`, depth + 1)).join('')}
       </div>
     </details>`;
   }

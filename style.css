@@ -104,8 +104,7 @@ kbd { font-size: .7rem; opacity: .6; border: 1px solid currentColor; border-radi
 .toggle { display: flex; align-items: center; gap: .4rem; margin-top: .8rem; color: var(--muted); font-size: .9rem; cursor: pointer; }
 
 .tree { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .4rem; box-shadow: var(--shadow); }
-.node { margin-left: .9rem; }
-.tree > .node { margin-left: 0; }
+.node { margin-left: 0; }
 .node > summary {
   display: flex; align-items: center; gap: .6rem; padding: .55rem .6rem; border-radius: 8px; cursor: pointer;
   list-style: none;
