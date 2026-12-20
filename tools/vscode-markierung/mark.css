@@ -1,1 +1,2 @@
-mark { background: #fdba74; color: #1d2330; border-radius: 3px; padding: 0 .15em; }
+mark { color: #e5976b; background: rgba(229, 151, 107, .16); border-radius: 4px; padding: .05em .3em; }
+body.vscode-light mark { color: #c2410c; background: rgba(194, 65, 12, .10); }

@@ -3,7 +3,7 @@
   "displayName": "Markdown ==Markierung==",
   "description": "==Text== wird in der normalen Markdown-Vorschau gelb markiert (wie in der Karteikarten-App).",
   "publisher": "karteikarten",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "engines": { "vscode": "^1.60.0" },
   "categories": ["Other"],
   "main": "./extension.js",
