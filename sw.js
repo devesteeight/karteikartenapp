@@ -1,7 +1,7 @@
 // Service Worker: macht die App offline-fähig.
 // Beim Installieren werden alle Dateien (inkl. Bibliotheken und Formel-Schriften) gespeichert.
 // Danach gilt: erst beim Server nach der neuesten Version fragen, ohne Internet aus dem Speicher.
-const CACHE = 'kk-v6';
+const CACHE = 'kk-v7';
 const APP = [
   './',
   'index.html',
@@ -10,7 +10,7 @@ const APP = [
   'parser.js',
   'store.js',
   'sync.js',
-  'icon.svg',
+  'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png',
   'manifest.webmanifest',
   'beispiel/01-datenbanken.md',
   'beispiel/02-statistik.md',
