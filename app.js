@@ -1,4 +1,4 @@
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -17,6 +17,8 @@ function renderMd(src) {
     return `@@M${math.length - 1}@@`;
   });
   let html = Images.postprocess(window.marked ? marked.parse(src) : `<pre>${esc(src)}</pre>`);
+  // ==Text== = gelb markieren (wie in Obsidian), nicht in Code
+  html = html.replace(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)|==(?=\S)([^=\n<]*?[^=\s])==/g, (m, code, t) => code || `<mark>${t}</mark>`);
   return html.replace(/@@M(\d+)@@/g, (m, n) => {
     const [tex, display] = math[n];
     return window.katex ? katex.renderToString(tex, { displayMode: display, throwOnError: false }) : esc(tex);
@@ -545,7 +547,8 @@ function viewEdit(deckId, newInSubject) {
 ## Unterkapitel
 ### Frage als Überschrift?
 Antwort darunter – beliebig lang, mit **Fett**, Listen,
-Formeln wie $E = mc^2$ oder $$\\sum_{i=1}^n i$$ und Code.
+Formeln wie $E = mc^2$ oder $$\\sum_{i=1}^n i$$,
+\`Fachbegriff\` (graue Box) und ==gelb markiert==.
 
 ## Anderes Unterkapitel
 Was ist X? :: Schnellkarte in einer Zeile
