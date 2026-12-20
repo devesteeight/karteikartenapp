@@ -22,6 +22,20 @@ Was ist X? :: Schnellkarte in einer Zeile
 - Alle Überschriften darüber bilden die Kapitelstruktur.
 - Zeilen mit ` :: ` sind Schnellkarten.
 
+## Bilder
+
+Im Editor mit **🖼 Bild** einfügen (am Handy Kamera oder Galerie, am Laptop auch Strg+V oder Hineinziehen).
+Bilder werden auf max. 1600 px verkleinert, in OneDrive unter `Karteikarten/_bilder/` gespeichert und auf jedem Gerät
+offline vorgehalten. Erkannt werden auch Bilder im Fach-Ordner oder einem Unterordner davon (z. B. aus VS Code oder Obsidian),
+in der Schreibweise `![](pfad/bild.png)` oder `![[bild.png]]`.
+
+```markdown
+### Was zeigt dieses Diagramm?
+![](../_bilder/bild.jpg)
+---
+Alles über der Linie gehört zur Frage, alles darunter ist die Antwort.
+```
+
 ## Lernen
 
 - Bewertung: Nicht gewusst / Unsicher / Gewusst (Tastatur: Leertaste, 1, 2, 3)
@@ -34,7 +48,7 @@ Was ist X? :: Schnellkarte in einer Zeile
 ## Synchronisation (OneDrive)
 
 Über ☁ oben rechts einmal pro Gerät mit dem Microsoft-Konto verbinden. Daten liegen in **OneDrive › Apps › Karteikarten**:
-ein Ordner pro Fach, eine `.md`-Datei pro Zusammenfassung, `_fortschritt.json` für den Lernfortschritt.
+ein Ordner pro Fach, eine `.md`-Datei pro Zusammenfassung, `_bilder/` für Bilder, `_fortschritt.json` für den Lernfortschritt.
 Abgleich beim Öffnen, nach Änderungen und beim Schließen; offline wird gesammelt. Gleichzeitige Änderungen an
 derselben Datei erzeugen eine Kopie „(Konflikt …)“, es geht nichts verloren.
 
@@ -48,6 +62,7 @@ derselben Datei erzeugen eine Kopie „(Konflikt …)“, es geht nichts verlore
 |---|---|
 | `parser.js` | Markdown in Kapitelbaum und Karten umwandeln |
 | `store.js` | Lokaler Speicher (Fächer, Zusammenfassungen, Fortschritt, Änderungsmarker) |
+| `images.js` | Bilder: Verkleinern, Offline-Speicher (IndexedDB), Auflösen der Pfade |
 | `sync.js` | OneDrive-Synchronisation (Microsoft-Anmeldung mit PKCE, Abgleich über Microsoft Graph) |
 | `app.js` | Oberfläche, Lernmodus, Wiederholungsintervalle |
 | `sw.js` | Service Worker für Offline-Nutzung |

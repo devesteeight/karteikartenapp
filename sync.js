@@ -157,7 +157,8 @@ const Sync = (() => {
       const token = await getToken();
       const h = { Authorization: `Bearer ${token}`, ...headers };
       let b = body;
-      if (body != null && typeof body !== 'string') { b = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
+      if (body instanceof Blob) h['Content-Type'] = body.type || 'application/octet-stream';
+      else if (body != null && typeof body !== 'string') { b = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
       else if (typeof body === 'string' && !h['Content-Type']) h['Content-Type'] = 'text/plain; charset=utf-8';
       const res = await fetch(url, { method, headers: h, body: b, cache: 'no-store' });
       if (res.status === 401 && attempt === 0 && auth) { auth.accessExp = 0; continue; }
@@ -184,6 +185,11 @@ const Sync = (() => {
     if (!res.ok) throw await httpError(res, 'Datei laden');
     return (await res.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   }
+  async function downloadBlob(id) {
+    const res = await graph('GET', `/me/drive/items/${id}/content`);
+    if (!res.ok) throw await httpError(res, 'Bild laden');
+    return res.blob();
+  }
   const uploadNew = (parentId, filename, text, behavior = 'rename') =>
     graphJson('PUT', `/me/drive/items/${parentId}:/${encodeURIComponent(filename)}:/content?@microsoft.graph.conflictBehavior=${behavior}`,
       { body: text }, 'Datei hochladen');
@@ -199,7 +205,7 @@ const Sync = (() => {
   }
 
   // ---------- Hilfen
-  const safeName = n => (n || '').replace(/[\\/:*?"<>|#%]/g, '-').replace(/[. ]+$/, '').replace(/^[. ]+/, '').trim() || 'Ohne Namen';
+  const safeName = n => (n || '').replace(/[\\/:*?"<>|#%]/g, '-').replace(/[. ]+$/, '').replace(/^[._ ]+/, '').trim() || 'Ohne Namen';
   const fileName = d => safeName(d.name) + '.md';
   const nameFromFile = f => f.replace(/\.md$/i, '');
   const syncInfo = it => ({ cTag: it.cTag, eTag: it.eTag });
@@ -233,12 +239,23 @@ const Sync = (() => {
 
       // 2) Aktuellen Stand aus OneDrive lesen
       const top = await listChildren(root.id);
-      const folders = top.filter(i => i.folder && !i.name.startsWith('.')); // versteckte Ordner (z. B. .obsidian) ignorieren
+      // Fächer = Ordner; versteckte (.obsidian) und eigene Ordner (_bilder) ausgenommen
+      const folders = top.filter(i => i.folder && !/^[._]/.test(i.name));
+      let imgFolder = top.find(i => i.folder && i.name.toLowerCase() === Images.FOLDER);
+      const images = []; // { item, path }
+      if (imgFolder) for (const it of await listChildren(imgFolder.id)) if (it.file && Images.isImage(it.name)) images.push({ item: it, path: `${imgFolder.name}/${it.name}` });
       const progItem = top.find(i => i.file && i.name === PROGRESS_FILE);
       const folderById = new Map(folders.map(f => [f.id, f]));
       const files = new Map();
       for (const f of folders) {
-        for (const it of await listChildren(f.id)) if (it.file && /\.md$/i.test(it.name) && !it.name.startsWith('.')) files.set(it.id, it);
+        for (const it of await listChildren(f.id)) {
+          if (it.name.startsWith('.')) continue;
+          if (it.file && /\.md$/i.test(it.name)) files.set(it.id, it);
+          else if (it.file && Images.isImage(it.name)) images.push({ item: it, path: `${f.name}/${it.name}` });
+          else if (it.folder) { // z. B. Bilder-Unterordner von VS Code/Obsidian
+            for (const x of await listChildren(it.id)) if (x.file && Images.isImage(x.name)) images.push({ item: x, path: `${f.name}/${it.name}/${x.name}` });
+          }
+        }
       }
 
       // 3) Fächer = Ordner
@@ -267,6 +284,20 @@ const Sync = (() => {
       for (const f of folders) {
         if (!Store.subject(f.id)) { Store.applySubject({ id: f.id, name: f.name, sync: true }); changed = true; }
       }
+
+      // 3b) Bilder: neue hochladen (vor den Zusammenfassungen, die sie benutzen), dann fehlende laden
+      for (const e of Images.pending()) {
+        const blob = await Images.blobOf(e).catch(() => null);
+        if (!blob) continue;
+        const dir = e.path.split('/').slice(0, -1).join('/').toLowerCase();
+        let parent = dir === Images.FOLDER ? null : folders.find(f => f.name.toLowerCase() === dir);
+        if (!parent) parent = imgFolder || (imgFolder = await createFolder(root.id, Images.FOLDER));
+        const item = await uploadNew(parent.id, e.path.split('/').pop(), blob, 'replace');
+        const path = `${parent.name}/${item.name}`;
+        Images.uploaded(e.path, path, item);
+        images.push({ item, path });
+      }
+      if (await Images.reconcile(images, downloadBlob)) changed = true;
 
       // 4) Zusammenfassungen = .md-Dateien
       for (const d of Store.decks()) {
@@ -420,6 +451,7 @@ const Sync = (() => {
       write(K_AUTH, null);
       if (testBase) localStorage.removeItem('kk.test.connected');
       Store.detachAll();
+      Images.detachAll();
       Object.assign(state, { connected: false, needsLogin: false, error: null, account: null, lastSync: null });
       write(K_STATE, null);
       emit();
@@ -435,7 +467,7 @@ const Sync = (() => {
       document.addEventListener('visibilitychange', () => {
         if (!state.connected) return;
         if (document.visibilityState === 'visible' && Date.now() - (state.lastSync || 0) > 60000) schedule(300);
-        if (document.visibilityState === 'hidden' && (pendingLocal || Store.hasPendingChanges())) { clearTimeout(timer); run(); }
+        if (document.visibilityState === 'hidden' && (pendingLocal || Store.hasPendingChanges() || Images.hasPending())) { clearTimeout(timer); run(); }
       });
     },
   };

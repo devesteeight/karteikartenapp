@@ -1,4 +1,4 @@
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -10,12 +10,13 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 function renderMd(src) {
+  src = Images.preprocess(src);
   const math = [];
   src = src.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (m, d, i) => {
     math.push([d ?? i, d != null]);
     return `@@M${math.length - 1}@@`;
   });
-  let html = window.marked ? marked.parse(src) : `<pre>${esc(src)}</pre>`;
+  let html = Images.postprocess(window.marked ? marked.parse(src) : `<pre>${esc(src)}</pre>`);
   return html.replace(/@@M(\d+)@@/g, (m, n) => {
     const [tex, display] = math[n];
     return window.katex ? katex.renderToString(tex, { displayMode: display, throwOnError: false }) : esc(tex);
@@ -60,7 +61,7 @@ function subjectTree(subject) {
     const r = Parser.parse(d.md, d.id);
     r.title = d.name;
     r.deckId = d.id;
-    Parser.allCards(r).forEach(c => { c.deck = d.name; });
+    Parser.allCards(r).forEach(c => { c.deck = d.name; c.folder = subject.name; });
     root.children.push(r);
   }
   return root;
@@ -74,6 +75,9 @@ function nodeAt(root, key) {
   for (const i of idx) { if (!n) return null; n = n.children[+i]; }
   return n || null;
 }
+
+// Frage als Klartext für Listen (Bilder als 🖼)
+const plainQ = c => c.question.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '🖼').trim() + (c.extra && /!\[/.test(c.extra) ? ' 🖼' : '');
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -231,8 +235,11 @@ function viewHome() {
     location.hash = `#/subject/${s.id}`;
   };
   $('#importAll').onclick = () => $('#backupInput').click();
-  if ($('#exportAll')) $('#exportAll').onclick = () =>
-    download(`karteikarten-sicherung-${new Date().toISOString().slice(0, 10)}.json`, Store.exportAll(), 'application/json');
+  if ($('#exportAll')) $('#exportAll').onclick = async () => {
+    const data = JSON.parse(Store.exportAll());
+    data.images = await Images.exportAll();
+    download(`karteikarten-sicherung-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+  };
   if ($('#sampleBtn')) $('#sampleBtn').onclick = async () => {
     try {
       const sub = Store.saveSubject({ id: Store.newId(), name: 'Beispiel-Fach' });
@@ -269,7 +276,12 @@ $('#backupInput').onchange = async e => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  try { Store.importAll(await f.text()); route(); }
+  try {
+    const text = await f.text();
+    await Images.importAll(JSON.parse(text).images);
+    Store.importAll(text);
+    route();
+  }
   catch (err) { alert('Fehler beim Laden: ' + err.message); }
 };
 
@@ -342,7 +354,7 @@ function viewSubject(sid) {
   const cardRow = c => `
     <label class="card-row" data-id="${c.id}" title="${selecting ? '' : 'Diese Frage lernen'}">
       <input type="checkbox" class="sel-card" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}>
-      <span class="dot ${ratingClass(c)}"></span><span class="q">${esc(c.question)}</span>
+      <span class="dot ${ratingClass(c)}"></span><span class="q">${esc(plainQ(c))}</span>
     </label>`;
 
   function renderNode(node, key, depth) {
@@ -520,8 +532,13 @@ function viewEdit(deckId, newInSubject) {
           ${Store.subjects().map(s => `<option value="${s.id}" ${s.id === deck.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select>
       </div>
+      <div class="editor-tools">
+        <button class="btn small" id="imgBtn" title="Bild einfügen (auch per Strg+V oder Hineinziehen)">🖼 Bild</button>
+        <button class="btn small" id="previewBtn">Vorschau</button>
+        <span class="editor-info" id="parseInfo"></span>
+      </div>
       <textarea id="mdInput" class="input" spellcheck="true">${esc(deck.md)}</textarea>
-      <div class="editor-info" id="parseInfo"></div>
+      <div id="preview" class="preview md" hidden></div>
       <details class="help">
         <summary>Format-Hilfe</summary>
         <pre># Kapitel
@@ -532,9 +549,17 @@ Formeln wie $E = mc^2$ oder $$\\sum_{i=1}^n i$$ und Code.
 
 ## Anderes Unterkapitel
 Was ist X? :: Schnellkarte in einer Zeile
-Was ist Y? :: Noch eine</pre>
+Was ist Y? :: Noch eine
+
+### Was zeigt dieses Bild?
+![](../_bilder/bild.jpg)
+---
+Alles über der Linie --- gehört zur Frage,
+alles darunter ist die Antwort.</pre>
         <p>Eine Überschrift <b>ohne Unterüberschriften</b> mit Text darunter wird zur Karte.
         Alle Überschriften darüber sind Kapitel. Zeilen mit <code> :: </code> sind Schnellkarten.</p>
+        <p>Bilder fügst du mit <b>🖼 Bild</b> ein (am Laptop auch mit Strg+V oder per Hineinziehen). Sie landen in
+        OneDrive im Ordner <code>Karteikarten/_bilder</code>. Ohne Trennlinie <code>---</code> gehört ein Bild zur Antwort.</p>
         <p>Tipp: Mit einer Nummer am Anfang des Namens (01, 02 …) bestimmst du die Reihenfolge der Zusammenfassungen im Fach.</p>
       </details>
     </div>`;
@@ -549,6 +574,51 @@ Was ist Y? :: Noch eine</pre>
   };
   ta.oninput = info;
   info();
+
+  // --- Bilder einfügen
+  async function insertImages(files) {
+    files = [...files].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    const btn = $('#imgBtn');
+    btn.disabled = true; btn.textContent = '🖼 …';
+    try {
+      let text = '';
+      for (const f of files) text += `![](${await Images.add(f)})\n`;
+      const { selectionStart: s, selectionEnd: en, value: v } = ta;
+      const before = s > 0 && v[s - 1] !== '\n' ? '\n' : '';
+      ta.setRangeText(before + text, s, en, 'end');
+      ta.focus();
+      info();
+      if (!$('#preview').hidden) showPreview();
+    } catch (err) { alert('Bild konnte nicht eingefügt werden: ' + err.message); }
+    btn.disabled = false; btn.textContent = '🖼 Bild';
+  }
+  $('#imgBtn').onclick = () => $('#imageInput').click();
+  $('#imageInput').onchange = e => { insertImages(e.target.files); e.target.value = ''; };
+  ta.onpaste = e => {
+    const files = [...(e.clipboardData ? e.clipboardData.files : [])];
+    if (files.some(f => f.type.startsWith('image/'))) { e.preventDefault(); insertImages(files); }
+  };
+  ta.ondragover = e => e.preventDefault();
+  ta.ondrop = e => {
+    const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
+    if (files.length) { e.preventDefault(); insertImages(files); }
+  };
+
+  // --- Vorschau
+  const subjectName = () => (Store.subject($('#subjectSel').value) || {}).name || '';
+  function showPreview() {
+    $('#preview').innerHTML = renderMd(ta.value);
+    Images.hydrate($('#preview'), subjectName());
+  }
+  $('#previewBtn').onclick = () => {
+    const on = $('#preview').hidden;
+    $('#preview').hidden = !on;
+    ta.hidden = on;
+    $('#previewBtn').textContent = on ? 'Bearbeiten' : 'Vorschau';
+    $('#previewBtn').classList.toggle('primary', on);
+    if (on) showPreview();
+  };
 
   ta.onkeydown = e => {
     if (e.key === 'Tab') {
@@ -579,6 +649,15 @@ Was ist Y? :: Noch eine</pre>
       }
     };
   }
+}
+
+// Bild groß anzeigen (Tipp schließt wieder)
+function zoomImage(img) {
+  const o = document.createElement('div');
+  o.className = 'lightbox';
+  o.innerHTML = `<img src="${img.src}" alt="">`;
+  o.onclick = () => o.remove();
+  document.body.appendChild(o);
 }
 
 // ---------- Lernmodus ----------
@@ -625,6 +704,7 @@ function viewLearn(sid, key, mode) {
         <article class="flashcard" id="fc">
           <div class="crumb">${esc([card.deck, ...card.path].join(' › '))}</div>
           <div class="question md">${renderMd(card.question)}</div>
+          ${card.extra ? `<div class="question-extra md">${renderMd(card.extra)}</div>` : ''}
           <div class="answer md" hidden>${renderMd(card.answer)}</div>
         </article>
         <div class="actions" id="actions">
@@ -632,7 +712,11 @@ function viewLearn(sid, key, mode) {
         </div>
       </div>`;
     $('#showBtn').onclick = flip;
-    $('#fc').onclick = () => { if (!flipped) flip(); };
+    $('#fc').onclick = e => {
+      if (flipped && e.target.tagName === 'IMG') return zoomImage(e.target);
+      if (!flipped) flip();
+    };
+    Images.hydrate($('#fc'), card.folder);
   }
 
   function flip() {
@@ -697,6 +781,7 @@ document.addEventListener('click', e => {
 Store.onLocalChange = () => Sync.localChange();
 Sync.onChange(st => {
   updateSyncBtn();
+  if (!st.busy) Images.hydrate(document);
   const h = location.hash;
   if (h === '#/sync') viewSync();
   // Nach einem Abgleich mit Änderungen: Übersicht neu zeichnen (nicht beim Lernen oder Bearbeiten)

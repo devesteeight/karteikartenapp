@@ -7,6 +7,8 @@
 //  - Zusätzlich: Zeilen der Form "Frage :: Antwort" sind Schnellkarten
 //    (dann wird die Überschrift selbst nicht zur Karte).
 //  - Überschriften in Code-Blöcken (```) werden ignoriert.
+//  - Steht im Text einer Karte eine Zeile "---", gehört alles darüber noch zur Frage
+//    (z. B. ein Bild), alles darunter ist die Antwort.
 
 const Parser = (() => {
   function hash(str) {
@@ -50,7 +52,11 @@ const Parser = (() => {
           node.cards.push(makeCard(q.trim(), a.trim(), myPath));
         }
       } else if (node.title && node.children.length === 0 && text) {
-        node.cards.push(makeCard(node.title, text, path));
+        const sep = node.body.findIndex(l => !l.fenced && /^\s*---\s*$/.test(l.text));
+        const join = ls => ls.map(l => l.text).join('\n').trim();
+        const card = makeCard(node.title, sep < 0 ? text : join(node.body.slice(sep + 1)), path);
+        if (sep >= 0 && join(node.body.slice(0, sep))) card.extra = join(node.body.slice(0, sep));
+        node.cards.push(card);
         node.isCardHeading = true;
       }
       node.children.forEach(c => build(c, myPath));
