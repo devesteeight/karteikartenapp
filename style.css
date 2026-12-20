@@ -1,13 +1,13 @@
 :root {
   --bg: #f5f6f8; --surface: #fff; --text: #1d2330; --muted: #6b7280; --border: #e3e6eb;
   --primary: #2563eb; --primary-text: #fff;
-  --red: #dc2626; --amber: #d97706; --green: #16a34a;
+  --red: #dc2626; --amber: #d97706; --green: #16a34a; --code: #c2410c;
   --radius: 12px; --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #12151b; --surface: #1c2029; --text: #e6e8ec; --muted: #9aa3b2; --border: #2c3240;
-    --primary: #3b82f6; --shadow: none;
+    --primary: #3b82f6; --shadow: none; --code: #e5976b;
   }
 }
 * { box-sizing: border-box; }
@@ -198,7 +198,7 @@ textarea.input { min-height: 60vh; resize: vertical; font-family: ui-monospace, 
 .preview { min-height: 60vh; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; }
 .md pre { background: var(--bg); padding: .8rem; border-radius: 8px; overflow-x: auto; }
 .md code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
-.md :not(pre) > code { background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: .05em .35em; }
+.md :not(pre) > code { color: var(--code); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: .05em .35em; }
 .md mark { background: #fde68a; color: #1d2330; border-radius: 3px; padding: 0 .2em; }
 .md table { border-collapse: collapse; }
 .md th, .md td { border: 1px solid var(--border); padding: .3rem .6rem; }
