@@ -199,7 +199,7 @@ const Sync = (() => {
   }
 
   // ---------- Hilfen
-  const safeName = n => (n || '').replace(/[\\/:*?"<>|#%]/g, '-').replace(/[. ]+$/, '').trim() || 'Ohne Namen';
+  const safeName = n => (n || '').replace(/[\\/:*?"<>|#%]/g, '-').replace(/[. ]+$/, '').replace(/^[. ]+/, '').trim() || 'Ohne Namen';
   const fileName = d => safeName(d.name) + '.md';
   const nameFromFile = f => f.replace(/\.md$/i, '');
   const syncInfo = it => ({ cTag: it.cTag, eTag: it.eTag });
@@ -233,12 +233,12 @@ const Sync = (() => {
 
       // 2) Aktuellen Stand aus OneDrive lesen
       const top = await listChildren(root.id);
-      const folders = top.filter(i => i.folder);
+      const folders = top.filter(i => i.folder && !i.name.startsWith('.')); // versteckte Ordner (z. B. .obsidian) ignorieren
       const progItem = top.find(i => i.file && i.name === PROGRESS_FILE);
       const folderById = new Map(folders.map(f => [f.id, f]));
       const files = new Map();
       for (const f of folders) {
-        for (const it of await listChildren(f.id)) if (it.file && /\.md$/i.test(it.name)) files.set(it.id, it);
+        for (const it of await listChildren(f.id)) if (it.file && /\.md$/i.test(it.name) && !it.name.startsWith('.')) files.set(it.id, it);
       }
 
       // 3) Fächer = Ordner
