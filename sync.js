@@ -22,6 +22,9 @@ const Sync = (() => {
   const testBase = isLocal ? localStorage.getItem('kk.test.graph') : null;
   const GRAPH = testBase || 'https://graph.microsoft.com/v1.0';
   const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  // Bei Microsoft ist nur diese Adresse als Rücksprung-Adresse eingetragen
+  const HOME_URL = 'https://devesteeight.github.io/karteikartenapp/';
+  const supported = !!testBase || redirectUri() === HOME_URL || redirectUri() + '/' === HOME_URL;
 
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const write = (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)));
@@ -377,7 +380,7 @@ const Sync = (() => {
   }
 
   return {
-    state,
+    state, supported, HOME_URL,
     onChange: fn => listeners.add(fn),
 
     // Beim Start: Rückkehr von der Microsoft-Anmeldung verarbeiten

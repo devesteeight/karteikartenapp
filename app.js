@@ -1,4 +1,4 @@
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -174,7 +174,13 @@ function viewSync() {
           <li>Lernen geht weiterhin auch offline – abgeglichen wird, sobald wieder Internet da ist.</li>
         </ul>
         ${st.error ? `<p class="warn-text">${esc(st.error)}</p>` : ''}
-        <button class="btn primary big" id="connectBtn">Mit OneDrive verbinden</button>`}
+        ${Sync.supported ? `<button class="btn primary big" id="connectBtn">Mit OneDrive verbinden</button>` : `
+        <p class="warn-text">Die Synchronisation funktioniert nur in der Online-Version der App, nicht unter dieser
+          Adresse (<code>${esc(location.host)}</code>).</p>
+        <p class="muted small">Deine Daten hier liegen nur in diesem Browser unter dieser Adresse. Zum Übernehmen:
+          auf der Startseite <b>Sicherung herunterladen</b>, dann in der Online-Version <b>Sicherung laden</b>
+          und dort mit OneDrive verbinden.</p>
+        <a class="btn primary big" href="${Sync.HOME_URL}">Online-Version öffnen</a>`}`}
     </section>`;
   if ($('#connectBtn')) $('#connectBtn').onclick = () => {
     if (!navigator.onLine) return alert('Zum Verbinden wird eine Internetverbindung benötigt.');
