@@ -148,7 +148,7 @@ function restorePlace(from) {
   const [, fromView, , key] = from.split('/');
   const back = view === 'subject' && (!from || ['learn', 'edit', 'new', 'sync'].includes(fromView));
   window.scrollTo(0, back ? sess.get(`kk.scroll.${sid}`, 0) : 0);
-  if (back && fromView === 'learn') { mark = { key, until: Date.now() + 500 }; showMark(); }
+  if (back && fromView === 'learn') { mark = { key, until: Date.now() + 1000 }; showMark(); }
 }
 
 // Lässt genau die Zeile aufleuchten, die zum Lernen angetippt wurde (Frage, Unterkapitel oder Zusammenfassung)

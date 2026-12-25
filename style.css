@@ -135,7 +135,7 @@ kbd { font-size: .7rem; opacity: .6; border: 1px solid currentColor; border-radi
 .tree.selecting { border-color: var(--primary); }
 
 /* Nach dem Lernen: kurz zeigen, wo man war */
-.last-place { animation: last-place .5s ease-out; }
+.last-place { animation: last-place 1s ease-out; }
 @keyframes last-place {
   0%, 55% { background: rgba(59, 130, 246, .22); box-shadow: inset 0 0 0 2px var(--primary); }
   100% { background: transparent; box-shadow: inset 0 0 0 2px transparent; }
