@@ -39,9 +39,10 @@ Alles über der Linie gehört zur Frage, alles darunter ist die Antwort.
 ## Lernen
 
 - Bewertung: Nicht gewusst / Unsicher / Gewusst (Tastatur: Leertaste, 1, 2, 3)
-- Spaced Repetition: Gewusste Karten kommen nach 1, 3, 7, 16, 35, 90 Tagen wieder
+- Spaced Repetition: Gewusste Karten kommen nach 1, 3, 7, 16, 35, 90 Tagen wieder und werden dann blassgrün (neuer Lerntag ab 4 Uhr)
+- Übst du eine Karte vor ihrem Termin, steigt sie nicht auf
 - Nicht gewusste Karten werden in derselben Runde wiederholt, bis sie sitzen
-- Filter „Was lernen?“: Nicht grün (rot, gelb, neu) · Nur rot · Fällig · Alle
+- Filter „Was lernen?“: Heute lernen (rot, gelb, neu, blassgrün) · Nur rot · Fällig · Alle
 - Gezielt lernen: ▶ an jeder Zusammenfassung und jedem Kapitel; Tipp auf eine Frage lernt genau diese
 - „Auswählen“: beliebige Kapitel und Fragen ankreuzen und gemeinsam lernen
 

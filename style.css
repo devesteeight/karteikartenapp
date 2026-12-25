@@ -1,13 +1,13 @@
 :root {
   --bg: #f5f6f8; --surface: #fff; --text: #1d2330; --muted: #6b7280; --border: #e3e6eb;
   --primary: #2563eb; --primary-text: #fff;
-  --red: #dc2626; --amber: #d97706; --green: #16a34a; --code: #c2410c;
+  --red: #dc2626; --amber: #d97706; --green: #16a34a; --green-pale: #a3dcb6; --code: #c2410c;
   --radius: 12px; --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #12151b; --surface: #1c2029; --text: #e6e8ec; --muted: #9aa3b2; --border: #2c3240;
-    --primary: #3b82f6; --shadow: none; --code: #e5976b;
+    --primary: #3b82f6; --shadow: none; --green-pale: #2f6644; --code: #e5976b;
   }
 }
 * { box-sizing: border-box; }
@@ -77,13 +77,14 @@ kbd { font-size: .7rem; opacity: .6; border: 1px solid currentColor; border-radi
 .bar { display: inline-flex; }
 .bar > span { display: block; height: 100%; }
 .seg-knew { background: var(--green); }
+.seg-faded { background: var(--green-pale); }
 .seg-unsure { background: #eab308; }
 .seg-wrong { background: var(--red); }
 .big-bar { display: flex; width: 100%; height: 12px; border-radius: 6px; margin-bottom: .5rem; }
 .node-stats .bar { height: 8px; border-radius: 4px; }
 .legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; color: var(--muted); font-size: .8rem; margin-bottom: 1rem; }
 .legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; background: var(--border); }
-.legend i.seg-knew { background: var(--green); } .legend i.seg-unsure { background: #eab308; } .legend i.seg-wrong { background: var(--red); }
+.legend i.seg-knew { background: var(--green); } .legend i.seg-faded { background: var(--green-pale); } .legend i.seg-unsure { background: #eab308; } .legend i.seg-wrong { background: var(--red); }
 .tag { background: var(--amber); color: #fff; border-radius: 6px; padding: 0 .4rem; font-size: .75rem; font-weight: 600; }
 
 .footer-actions { margin-top: 2rem; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; }
@@ -142,6 +143,7 @@ kbd { font-size: .7rem; opacity: .6; border: 1px solid currentColor; border-radi
 .editor-row #subjectSel { flex: 1; min-width: 160px; }
 .dot { width: .7rem; height: .7rem; border-radius: 50%; flex: none; }
 .dot.r2 { background: var(--green); } .dot.r1 { background: #eab308; } .dot.r0 { background: var(--red); }
+.dot.faded { background: var(--green-pale); }
 .dot.rn { border: 2px solid var(--border); }
 
 .filter-label { font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }

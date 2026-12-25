@@ -1,8 +1,7 @@
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
-const DAY = 86400000;
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90]; // Tage je Lernstufe (Leitner)
 const MAX_BOX = INTERVALS.length - 1;
 
@@ -32,27 +31,37 @@ function lastRating(p) {
   return p.box === 0 ? 0 : 2; // ältere Einträge ohne gespeicherte Bewertung
 }
 
+// Gewusste Karte, die laut Wiederholungsplan wieder dran ist (blassgrün)
+const isFaded = (p, now = Date.now()) => lastRating(p) === 2 && p.due <= now;
+
+// Fälligkeit in n Tagen. Ein Lerntag beginnt um 4 Uhr, damit Lernen nach Mitternacht noch zum Vortag zählt
+function dueIn(days, now) {
+  const d = new Date(now - 4 * 3600000);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 4).getTime();
+}
+
 function stats(cards) {
   const now = Date.now();
-  const s = { total: cards.length, due: 0, knew: 0, unsure: 0, wrong: 0, fresh: 0 };
+  const s = { total: cards.length, due: 0, knew: 0, faded: 0, unsure: 0, wrong: 0, fresh: 0 };
   for (const c of cards) {
     const p = Store.progress(c.id);
     if (!p || p.due <= now) s.due++;
+    if (isFaded(p, now)) s.faded++;
     const r = lastRating(p);
     if (r === 2) s.knew++; else if (r === 1) s.unsure++; else if (r === 0) s.wrong++; else s.fresh++;
   }
   return s;
 }
 
-// Balken nach letzter Bewertung: grün = gewusst, gelb = unsicher, rot = nicht gewusst, grau = neu
+// Balken nach letzter Bewertung: grün = gewusst, blassgrün = wieder auffrischen, gelb = unsicher, rot = nicht gewusst, grau = neu
 function barHtml(s, cls = 'bar') {
   const pct = n => s.total ? (100 * n / s.total).toFixed(2) : 0;
-  const tip = `${s.knew} gewusst · ${s.unsure} unsicher · ${s.wrong} nicht gewusst · ${s.fresh} neu`;
-  return `<span class="${cls}" title="${tip}"><span class="seg-knew" style="width:${pct(s.knew)}%"></span><span class="seg-unsure" style="width:${pct(s.unsure)}%"></span><span class="seg-wrong" style="width:${pct(s.wrong)}%"></span></span>`;
+  const tip = `${s.knew} gewusst${s.faded ? ` (davon ${s.faded} auffrischen)` : ''} · ${s.unsure} unsicher · ${s.wrong} nicht gewusst · ${s.fresh} neu`;
+  return `<span class="${cls}" title="${tip}"><span class="seg-knew" style="width:${pct(s.knew - s.faded)}%"></span><span class="seg-faded" style="width:${pct(s.faded)}%"></span><span class="seg-unsure" style="width:${pct(s.unsure)}%"></span><span class="seg-wrong" style="width:${pct(s.wrong)}%"></span></span>`;
 }
 
 function statsHtml(s) {
-  const done = s.total && s.knew === s.total;
+  const done = s.total && s.knew === s.total && !s.faded;
   return `<span class="stat ${done ? 'done' : ''}" title="gewusst / gesamt">${s.knew} / ${s.total}</span>${barHtml(s)}`;
 }
 
@@ -108,7 +117,7 @@ function route() {
     case 'subject': return viewSubject(a);
     case 'edit': return viewEdit(a);
     case 'new': return viewEdit(null, a);
-    case 'learn': return viewLearn(a, b || '', c || 'weak');
+    case 'learn': return viewLearn(a, b || '', validFilter(c));
     case 'sync': return viewSync();
     default: return viewHome();
   }
@@ -298,25 +307,27 @@ function download(name, content, type = 'text/markdown') {
 
 // ---------- Filter & Auswahl ----------
 const FILTERS = [
-  ['weak', 'Nicht grün', 'rote, gelbe und neue Karten'],
+  ['today', 'Heute lernen', 'rote, gelbe, neue und blassgrüne Karten'],
   ['red', 'Nur rot', 'nur nicht gewusste Karten'],
   ['due', 'Fällig', 'nach Wiederholungsplan fällige Karten'],
   ['all', 'Alle', 'alle Karten'],
 ];
-const getFilter = () => localStorage.getItem('kk.filter') || 'weak';
+const validFilter = f => FILTERS.some(x => x[0] === f) ? f : 'today';
+const getFilter = () => validFilter(localStorage.getItem('kk.filter'));
 
 function matches(card, mode, now = Date.now()) {
   const p = Store.progress(card.id);
   const r = lastRating(p);
-  if (mode === 'weak') return r !== 2;
+  if (mode === 'today') return r !== 2 || isFaded(p, now);
   if (mode === 'red') return r === 0;
   if (mode === 'due') return !p || p.due <= now;
   return true;
 }
 
 function ratingClass(card) {
-  const r = lastRating(Store.progress(card.id));
-  return r == null ? 'rn' : `r${r}`;
+  const p = Store.progress(card.id);
+  const r = lastRating(p);
+  return r == null ? 'rn' : isFaded(p) ? 'r2 faded' : `r${r}`;
 }
 
 // Sitzungszustand je Fach (bleibt beim Hin- und Herwechseln zum Lernmodus erhalten)
@@ -395,6 +406,7 @@ function viewSubject(sid) {
       ${barHtml(s, 'bar big-bar')}
       <div class="legend">
         <span><i class="seg-knew"></i>gewusst (${s.knew})</span>
+        <span><i class="seg-faded"></i>davon auffrischen (${s.faded})</span>
         <span><i class="seg-unsure"></i>unsicher (${s.unsure})</span>
         <span><i class="seg-wrong"></i>nicht gewusst (${s.wrong})</span>
         <span><i></i>neu (${s.fresh})</span>
@@ -737,12 +749,14 @@ function viewLearn(sid, key, mode) {
   function rate(r) {
     const now = Date.now();
     const p = Store.progress(card.id) || { box: 0, reviews: 0 };
+    const early = p.due > now; // vor dem Termin geübt: Stufe steigt nicht, Termin rückt nicht nach hinten
     let box = p.box;
     if (r === 0) box = 0;
     else if (r === 1) box = Math.max(1, box - 1);
-    else box = Math.min(MAX_BOX, box + 1);
-    const days = r === 0 ? 0 : Math.max(1, INTERVALS[box]);
-    Store.setProgress(card.id, { box, due: now + days * DAY - 3600000, last: now, r: answered.has(card.id) ? p.r : r, reviews: (p.reviews || 0) + 1 });
+    else if (!early) box = Math.min(MAX_BOX, box + 1);
+    let due = dueIn(r === 0 ? 0 : Math.max(1, INTERVALS[box]), now);
+    if (early) due = Math.min(due, p.due);
+    Store.setProgress(card.id, { box, due, last: now, r: answered.has(card.id) ? p.r : r, reviews: (p.reviews || 0) + 1 });
 
     if (!answered.has(card.id)) { answered.add(card.id); result[r]++; }
     // Nicht gewusst: kommt in dieser Runde nach ein paar Karten nochmal, bis sie sitzt
