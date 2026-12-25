@@ -1,4 +1,4 @@
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -108,7 +108,17 @@ function setHeader(title, { back = null, actions = '' } = {}) {
 
 // ---------- Router ----------
 window.addEventListener('hashchange', route);
+let shownHash = null; // zuletzt angezeigte Seite
 function route() {
+  const from = shownHash;
+  const changed = from !== location.hash;
+  if (changed) { saveScroll(); mark = null; }
+  shownHash = location.hash;
+  render();
+  if (changed) restorePlace(from || '');
+}
+
+function render() {
   const [, view, a, b, c] = location.hash.split('/');
   document.onkeydown = null;
   $('#view').onchange = null;
@@ -121,6 +131,32 @@ function route() {
     case 'sync': return viewSync();
     default: return viewHome();
   }
+}
+
+// ---------- Zurück zum Fach: gleiche Höhe, zuletzt Angetipptes kurz markieren ----------
+history.scrollRestoration = 'manual'; // die App stellt die Höhe selbst wieder her
+let mark = null; // { key, until }: Kapitel oder einzelne Frage (c-…), aus der man gerade zurückkommt
+
+function saveScroll() {
+  const [, view, sid] = (shownHash || '').split('/');
+  if (view === 'subject') sess.set(`kk.scroll.${sid}`, window.scrollY);
+}
+window.addEventListener('pagehide', saveScroll);
+
+function restorePlace(from) {
+  const [, view, sid] = location.hash.split('/');
+  const [, fromView, , key] = from.split('/');
+  const back = view === 'subject' && (!from || ['learn', 'edit', 'new', 'sync'].includes(fromView));
+  window.scrollTo(0, back ? sess.get(`kk.scroll.${sid}`, 0) : 0);
+  if (back && fromView === 'learn') { mark = { key, until: Date.now() + 500 }; showMark(); }
+}
+
+// Lässt genau die Zeile aufleuchten, die zum Lernen angetippt wurde (Frage, Unterkapitel oder Zusammenfassung)
+function showMark() {
+  if (!mark || !mark.key || Date.now() > mark.until) return;
+  const el = mark.key.startsWith('c-') ? $(`.card-row[data-id="${mark.key.slice(2)}"]`)
+    : $(`details.node[data-key="${mark.key}"] > summary`);
+  if (el) el.classList.add('last-place');
 }
 
 const menuHtml = items => `<details class="menu"><summary class="btn" title="Mehr">⋯</summary><div>
@@ -501,6 +537,7 @@ function viewSubject(sid) {
     }
   };
   refreshSel();
+  showMark(); // falls ein Abgleich die Ansicht während der Markierung neu zeichnet
 
   // --- Sonstiges
   $('#shuffleChk').onchange = e => localStorage.setItem('kk.shuffle', e.target.checked ? '1' : '0');
