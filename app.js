@@ -1,9 +1,10 @@
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
 const INTERVALS = [0, 1, 3, 7, 16, 35, 90]; // Tage je Lernstufe (Leitner)
 const MAX_BOX = INTERVALS.length - 1;
+const REPEAT_GAP = 10; // „Nicht gewusst“ kommt nach so vielen anderen Karten wieder
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -796,8 +797,8 @@ function viewLearn(sid, key, mode) {
     Store.setProgress(card.id, { box, due, last: now, r: answered.has(card.id) ? p.r : r, reviews: (p.reviews || 0) + 1 });
 
     if (!answered.has(card.id)) { answered.add(card.id); result[r]++; }
-    // Nicht gewusst: kommt in dieser Runde nach ein paar Karten nochmal, bis sie sitzt
-    if (r === 0) queue.splice(Math.min(3, queue.length), 0, card);
+    // Nicht gewusst: kommt in dieser Runde nochmal, bis sie sitzt
+    if (r === 0) queue.splice(Math.min(REPEAT_GAP, queue.length), 0, card);
     next();
   }
 
