@@ -1,4 +1,4 @@
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -753,7 +753,7 @@ function viewLearn(sid, key, mode) {
       <div class="learn">
         <div class="progress"><span style="width:${100 * answered.size / total}%"></span></div>
         <div class="counter">${repeat
-          ? `<span class="tag">Wiederholung</span> ${answered.size} / ${total} · noch ${open} zu wiederholen`
+          ? `<span class="tag">Wiederholung</span> ${result[0] - open + 1} / ${result[0]} · noch ${open} zu wiederholen`
           : `Karte ${answered.size + 1} / ${total}${open ? ` · ${open} zu wiederholen` : ''}`}</div>
         <article class="flashcard" id="fc">
           <div class="crumb">${esc([card.deck, ...card.path].join(' › '))}</div>
