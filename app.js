@@ -1,4 +1,4 @@
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -741,6 +741,7 @@ function viewLearn(sid, key, mode) {
   const total = queue.length;
   const result = { 0: 0, 1: 0, 2: 0 }; // Ergebnis beim ersten Versuch je Karte
   const answered = new Set();          // Karten, die schon einmal bewertet wurden
+  const round = { pos: 0, size: 0 };   // laufende Wiederholungsrunde: jede offene Karte einmal
   let card = null, flipped = false;
 
   function next() {
@@ -749,11 +750,15 @@ function viewLearn(sid, key, mode) {
     if (!card) return finish();
     const repeat = answered.has(card.id);
     const open = queue.filter(c => answered.has(c.id)).length + (repeat ? 1 : 0);
+    if (repeat) {
+      if (round.pos >= round.size) { round.pos = 0; round.size = open; }
+      round.pos++;
+    }
     $('#view').innerHTML = `
       <div class="learn">
         <div class="progress"><span style="width:${100 * answered.size / total}%"></span></div>
         <div class="counter">${repeat
-          ? `<span class="tag">Wiederholung</span> ${result[0] - open + 1} / ${result[0]} · noch ${open} zu wiederholen`
+          ? `<span class="tag">Wiederholung</span> ${round.pos} / ${round.size} · noch ${open} zu wiederholen`
           : `Karte ${answered.size + 1} / ${total}${open ? ` · ${open} zu wiederholen` : ''}`}</div>
         <article class="flashcard" id="fc">
           <div class="crumb">${esc([card.deck, ...card.path].join(' › '))}</div>
