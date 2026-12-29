@@ -1,4 +1,4 @@
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -799,7 +799,7 @@ function viewLearn(sid, key, mode) {
     else if (!early) box = Math.min(MAX_BOX, box + 1);
     let due = dueIn(r === 0 ? 0 : Math.max(1, INTERVALS[box]), now);
     if (early) due = Math.min(due, p.due);
-    Store.setProgress(card.id, { box, due, last: now, r: answered.has(card.id) ? p.r : r, reviews: (p.reviews || 0) + 1 });
+    Store.setProgress(card.id, { box, due, last: now, r, reviews: (p.reviews || 0) + 1 });
 
     if (!answered.has(card.id)) { answered.add(card.id); result[r]++; }
     // Nicht gewusst: kommt in dieser Runde nochmal, bis sie sitzt
