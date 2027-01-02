@@ -1,4 +1,4 @@
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 
 // ---------- Hilfsfunktionen ----------
 const $ = sel => document.querySelector(sel);
@@ -742,46 +742,86 @@ function viewLearn(sid, key, mode) {
   const result = { 0: 0, 1: 0, 2: 0 }; // Ergebnis beim ersten Versuch je Karte
   const answered = new Set();          // Karten, die schon einmal bewertet wurden
   const round = { pos: 0, size: 0 };   // laufende Wiederholungsrunde: jede offene Karte einmal
-  let card = null, flipped = false;
+  const seen = [];                     // schon bewertete Karten, zuletzt bewertete am Ende
+  const number = new Map();            // Karten-ID -> Nummer im ersten Durchgang
+  let card = null, flipped = false, counter = '';
+  let look = 0;                        // Rückblick: so viele Karten vor der aktuellen (0 = aktuelle Karte)
+
+  // Zurückblättern geht nur innerhalb derselben Zusammenfassung
+  const past = () => seen.filter(c => c.id !== card.id && c.deck === card.deck);
 
   function next() {
     card = queue.shift();
     flipped = false;
+    look = 0;
     if (!card) return finish();
     const repeat = answered.has(card.id);
     const open = queue.filter(c => answered.has(c.id)).length + (repeat ? 1 : 0);
     if (repeat) {
       if (round.pos >= round.size) { round.pos = 0; round.size = open; }
       round.pos++;
-    }
+    } else number.set(card.id, answered.size + 1);
+    counter = repeat
+      ? `<span class="tag">Wiederholung</span> ${round.pos} / ${round.size} · noch ${open} zu wiederholen`
+      : `Karte ${answered.size + 1} / ${total}${open ? ` · ${open} zu wiederholen` : ''}`;
+    render();
+  }
+
+  // Zeigt die aktuelle Karte oder im Rückblick eine frühere (mit Antwort, ohne Bewertung)
+  function render() {
+    const list = past();
+    const c = look ? list[list.length - look] : card;
     $('#view').innerHTML = `
       <div class="learn">
         <div class="progress"><span style="width:${100 * answered.size / total}%"></span></div>
-        <div class="counter">${repeat
-          ? `<span class="tag">Wiederholung</span> ${round.pos} / ${round.size} · noch ${open} zu wiederholen`
-          : `Karte ${answered.size + 1} / ${total}${open ? ` · ${open} zu wiederholen` : ''}`}</div>
+        <div class="counter">
+          <button class="step" id="prevBtn" title="Vorherige Frage (←)" aria-label="Vorherige Frage" ${look < list.length ? '' : 'disabled'}>‹</button>
+          <span>${look ? `<span class="tag look">Rückblick</span> Karte ${number.get(c.id)} / ${total}` : counter}</span>
+          <button class="step" id="nextBtn" title="Nächste Frage (→)" aria-label="Nächste Frage" ${look ? '' : 'disabled'}>›</button>
+        </div>
         <article class="flashcard" id="fc">
-          <div class="crumb">${esc([card.deck, ...card.path].join(' › '))}</div>
-          <div class="question md">${renderMd(card.question)}</div>
-          ${card.extra ? `<div class="question-extra md">${renderMd(card.extra)}</div>` : ''}
-          <div class="answer md" hidden>${renderMd(card.answer)}</div>
+          <div class="crumb">${esc([c.deck, ...c.path].join(' › '))}</div>
+          <div class="question md">${renderMd(c.question)}</div>
+          ${c.extra ? `<div class="question-extra md">${renderMd(c.extra)}</div>` : ''}
+          <div class="answer md" hidden>${renderMd(c.answer)}</div>
         </article>
-        <div class="actions" id="actions">
-          <button class="btn primary big wide" id="showBtn">Antwort zeigen <kbd>Leertaste</kbd></button>
+        <div class="actions" id="actions">${look
+          ? `<button class="btn primary big wide" id="resumeBtn">Zurück zur aktuellen Karte</button>`
+          : `<button class="btn primary big wide" id="showBtn">Antwort zeigen <kbd>Leertaste</kbd></button>`}
         </div>
       </div>`;
-    $('#showBtn').onclick = flip;
+    $('#prevBtn').onclick = () => step(1);
+    $('#nextBtn').onclick = () => step(-1);
     $('#fc').onclick = e => {
-      if (flipped && e.target.tagName === 'IMG') return zoomImage(e.target);
-      if (!flipped) flip();
+      if ((look || flipped) && e.target.tagName === 'IMG') return zoomImage(e.target);
+      if (!look && !flipped) flip();
     };
-    Images.hydrate($('#fc'), card.folder);
+    if (look) {
+      $('#resumeBtn').onclick = () => step(-look);
+      showAnswer();
+    } else {
+      $('#showBtn').onclick = flip;
+      if (flipped) flip(); // Antwort war vor dem Zurückblättern schon offen
+    }
+    Images.hydrate($('#fc'), c.folder);
+  }
+
+  function step(n) {
+    const to = look + n;
+    if (to < 0 || to > past().length) return;
+    look = to;
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function showAnswer() {
+    $('#fc .answer').hidden = false;
+    $('#fc').classList.add('flipped');
   }
 
   function flip() {
     flipped = true;
-    $('#fc .answer').hidden = false;
-    $('#fc').classList.add('flipped');
+    showAnswer();
     $('#actions').innerHTML = `
       <button class="btn rate r0" data-r="0">Nicht gewusst <kbd>1</kbd></button>
       <button class="btn rate r1" data-r="1">Unsicher <kbd>2</kbd></button>
@@ -802,6 +842,8 @@ function viewLearn(sid, key, mode) {
     Store.setProgress(card.id, { box, due, last: now, r, reviews: (p.reviews || 0) + 1 });
 
     if (!answered.has(card.id)) { answered.add(card.id); result[r]++; }
+    if (seen.some(c => c.id === card.id)) seen.splice(seen.findIndex(c => c.id === card.id), 1);
+    seen.push(card);
     // Nicht gewusst: kommt in dieser Runde nochmal, bis sie sitzt
     if (r === 0) queue.splice(Math.min(REPEAT_GAP, queue.length), 0, card);
     next();
@@ -826,9 +868,12 @@ function viewLearn(sid, key, mode) {
 
   document.onkeydown = e => {
     if (e.target.matches('input, textarea')) return;
-    if (!flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
-    else if (flipped && ['1', '2', '3'].includes(e.key)) rate(+e.key - 1);
+    if (e.key === 'ArrowLeft') step(1);
+    else if (e.key === 'ArrowRight') step(-1);
     else if (e.key === 'Escape') location.hash = `#/subject/${sid}`;
+    else if (look) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); step(-look); } }
+    else if (!flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); }
+    else if (flipped && ['1', '2', '3'].includes(e.key)) rate(+e.key - 1);
   };
 
   next();
